@@ -1,0 +1,644 @@
+/**
+ * 全局 CSS 变量、星图暗夜视觉基底、桌面端居中壳体对齐（含底部 TabBar 与顶部导航栏）
+ * 以及公共暗黑玻璃原子组件样式
+ */
+
+:root,
+page {
+  --cfy-primary: #38BDF8;
+  --cfy-primary-light: #67E8F9;
+  --cfy-primary-dark: #0EA5E9;
+  --cfy-primary-soft: rgba(56, 189, 248, 0.14);
+  --cfy-accent: #22D3EE;
+  --cfy-accent-soft: rgba(34, 211, 238, 0.14);
+  --cfy-bg-page: #040A14;
+  --cfy-bg-card: rgba(11, 22, 39, 0.88);
+  --cfy-bg-muted: rgba(15, 29, 49, 0.78);
+  --cfy-bg-input: rgba(3, 9, 20, 0.78);
+  --cfy-border: rgba(56, 189, 248, 0.16);
+  --cfy-border-subtle: rgba(148, 163, 184, 0.14);
+  --cfy-text-primary: #F8FAFC;
+  --cfy-text-secondary: #94A3B8;
+  --cfy-text-muted: #64748B;
+  --cfy-success: #34D399;
+  --cfy-warning: #FBBF24;
+  --cfy-danger: #F87171;
+  --cfy-safe-top: env(safe-area-inset-top);
+  --cfy-safe-bottom: env(safe-area-inset-bottom);
+
+  background-color: var(--cfy-bg-page);
+  color: var(--cfy-text-primary);
+  font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== 日光手账浅色模式（温暖柔光，适合长文阅读与看风景照） ==================== */
+:root[data-theme='light'],
+:root[data-theme='light'] page {
+  --cfy-primary: #0284C7;
+  --cfy-primary-light: #0EA5E9;
+  --cfy-primary-dark: #0369A1;
+  --cfy-primary-soft: rgba(2, 132, 199, 0.1);
+  --cfy-accent: #0D9488;
+  --cfy-accent-soft: rgba(13, 148, 136, 0.12);
+  --cfy-bg-page: #F5F7FB;
+  --cfy-bg-card: rgba(255, 255, 255, 0.96);
+  --cfy-bg-muted: rgba(241, 245, 249, 0.92);
+  --cfy-bg-input: #F8FAFC;
+  --cfy-border: rgba(148, 163, 184, 0.28);
+  --cfy-border-subtle: rgba(148, 163, 184, 0.18);
+  --cfy-text-primary: #0F172A;
+  --cfy-text-secondary: #475569;
+  --cfy-text-muted: #64748B;
+  --cfy-success: #059669;
+  --cfy-warning: #D97706;
+  --cfy-danger: #DC2626;
+}
+
+/* #ifdef H5 */
+:root[data-theme='light'] body,
+:root[data-theme='light'] {
+  background-color: #EEF2F7 !important;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(14, 165, 233, 0.12) 0%, transparent 66%),
+    radial-gradient(ellipse 52% 36% at 50% 100%, rgba(245, 158, 11, 0.08) 0%, transparent 72%);
+  color: #0F172A;
+}
+
+:root[data-theme='light'] uni-page-head .uni-page-head {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+}
+
+:root[data-theme='light'] uni-page-head .uni-page-head__title,
+:root[data-theme='light'] uni-page-head .uni-btn-icon {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] uni-tabbar .uni-tabbar {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='light'] .cfy-page {
+  background: #F5F7FB !important;
+  color: #0F172A;
+}
+/* #endif */
+
+view,
+text,
+button,
+input,
+textarea,
+scroll-view {
+  box-sizing: border-box;
+}
+
+/* #ifdef H5 */
+/* ==================== H5 桌面与移动端一体化暗夜视口框架 ==================== */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: #02060E !important;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(14, 165, 233, 0.14) 0%, transparent 66%),
+    radial-gradient(ellipse 52% 36% at 50% 100%, rgba(37, 99, 235, 0.1) 0%, transparent 72%);
+  background-attachment: fixed;
+  color: #E2E8F0;
+}
+
+uni-app,
+uni-page,
+uni-page-wrapper,
+uni-page-body {
+  background-color: transparent !important;
+}
+
+/* 顶部内置导航栏：与主页面同宽居中 + 深空毛玻璃 */
+uni-page-head .uni-page-head {
+  width: 100% !important;
+  max-width: 960rpx !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  background: rgba(6, 13, 25, 0.92) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16) !important;
+  box-sizing: border-box;
+}
+
+uni-page-head .uni-page-head__title {
+  color: #F8FAFC !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.5px;
+}
+
+uni-page-head .uni-btn-icon {
+  color: #E2E8F0 !important;
+}
+
+/* 底部 TabBar 导航栏：与主页面同宽居中 + 暗夜磨砂发光底栏 */
+uni-tabbar .uni-tabbar {
+  width: 100% !important;
+  max-width: 960rpx !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  min-height: 58px !important;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  background: rgba(6, 13, 25, 0.94) !important;
+  backdrop-filter: blur(22px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
+  border-top: 1px solid rgba(56, 189, 248, 0.24) !important;
+  box-shadow: 0 -14px 36px rgba(2, 6, 23, 0.68);
+  box-sizing: border-box;
+}
+
+uni-tabbar .uni-tabbar-border {
+  background-color: rgba(56, 189, 248, 0.18) !important;
+  height: 1px !important;
+  transform: none !important;
+}
+
+uni-tabbar .uni-tabbar__item {
+  transition: opacity 0.2s ease, transform 0.18s ease;
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.92;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+}
+
+uni-tabbar .uni-tabbar__label {
+  font-weight: 600 !important;
+  letter-spacing: 0.4px;
+  margin-top: 3px !important;
+}
+
+uni-tabbar .uni-tabbar__icon {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+/* 宽屏桌面端补齐壳体左右极光细边与景深投影 */
+@media (min-width: 560px) {
+  uni-page-head .uni-page-head,
+  uni-tabbar .uni-tabbar {
+    border-left: 1px solid rgba(56, 189, 248, 0.14) !important;
+    border-right: 1px solid rgba(56, 189, 248, 0.14) !important;
+  }
+
+  uni-tabbar .uni-tabbar {
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+/* 暗夜风自定义滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(4, 10, 20, 0.4);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.24);
+  border-radius: 999px;
+
+  &:hover {
+    background: rgba(56, 189, 248, 0.42);
+  }
+}
+
+/* H5 统一弹窗样式覆盖（uni.showModal / toast） */
+.uni-modal {
+  background-color: #0B1627 !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.78) !important;
+}
+
+.uni-modal__title {
+  color: #F8FAFC !important;
+}
+
+.uni-modal__bd {
+  color: #94A3B8 !important;
+}
+
+.uni-modal__ft::after,
+.uni-modal__btn::after {
+  border-color: rgba(56, 189, 248, 0.16) !important;
+}
+
+.uni-modal__btn_default {
+  color: #94A3B8 !important;
+}
+
+.uni-modal__btn_primary {
+  color: #22D3EE !important;
+}
+
+.uni-input-placeholder,
+.uni-textarea-placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: #64748B !important;
+}
+/* #endif */
+
+/* ==================== 响应式与安全区页面容器 ==================== */
+.cfy-page {
+  min-height: 100vh;
+  width: 100%;
+  max-width: 960rpx;
+  margin: 0 auto;
+  padding: 24rpx 24rpx calc(64rpx + constant(safe-area-inset-bottom));
+  padding: 24rpx 24rpx calc(64rpx + env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 0%, #0D1E38 0%, #050B16 44%, #030712 100%);
+  color: $cfy-text-primary;
+  position: relative;
+}
+
+/* #ifdef H5 */
+@media (min-width: 560px) {
+  .cfy-page {
+    border-left: 1px solid rgba(56, 189, 248, 0.14);
+    border-right: 1px solid rgba(56, 189, 248, 0.14);
+    box-shadow: 0 0 72px rgba(2, 8, 23, 0.9);
+  }
+}
+/* #endif */
+
+.cfy-page--custom-nav {
+  padding-top: calc(var(--status-bar-height, 0px) + 20rpx);
+}
+
+.cfy-page--tabbar {
+  padding-bottom: calc(140rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+}
+
+.cfy-safe-bottom {
+  padding-bottom: calc(28rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+}
+
+/* ==================== 暗夜玻璃卡片 ==================== */
+.cfy-card {
+  background: $cfy-bg-card;
+  border-radius: $cfy-radius-lg;
+  padding: 26rpx;
+  box-shadow: $cfy-shadow-card;
+  border: 1rpx solid $cfy-border;
+  transition: border-color 0.2s ease, transform 0.18s ease;
+}
+
+/* ==================== 按钮体系 ==================== */
+.cfy-btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  height: 86rpx;
+  min-height: 86rpx;
+  flex-shrink: 0;
+  padding: 0 36rpx;
+  border-radius: $cfy-radius-pill;
+  background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 700;
+  border: none;
+  box-shadow: $cfy-shadow-float;
+  line-height: 1;
+  transition: opacity 0.18s ease, transform 0.16s ease;
+
+  &::after {
+    border: none;
+  }
+
+  &:active {
+    transform: scale(0.985);
+    opacity: 0.92;
+  }
+
+  &[disabled] {
+    opacity: 0.5;
+  }
+}
+
+.cfy-btn-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 80rpx;
+  min-height: 80rpx;
+  flex-shrink: 0;
+  padding: 0 28rpx;
+  border-radius: $cfy-radius-pill;
+  background: rgba(6, 182, 212, 0.14);
+  color: #67E8F9;
+  font-size: 26rpx;
+  font-weight: 600;
+  border: 1.5rpx solid rgba(56, 189, 248, 0.36);
+  line-height: 1;
+  transition: background-color 0.18s ease, transform 0.16s ease;
+
+  &::after {
+    border: none;
+  }
+
+  &:active {
+    transform: scale(0.985);
+  }
+
+  &[disabled] {
+    opacity: 0.45;
+  }
+}
+
+.cfy-btn-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  height: 76rpx;
+  min-height: 76rpx;
+  flex-shrink: 0;
+  padding: 0 26rpx;
+  border-radius: $cfy-radius-pill;
+  background: rgba(148, 163, 184, 0.12);
+  color: #CBD5E1;
+  font-size: 25rpx;
+  font-weight: 500;
+  border: 1rpx solid rgba(148, 163, 184, 0.22);
+  line-height: 1;
+
+  &::after {
+    border: none;
+  }
+}
+
+.cfy-btn-danger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 80rpx;
+  padding: 0 28rpx;
+  border-radius: $cfy-radius-pill;
+  background: $cfy-danger-soft;
+  color: #FCA5A5;
+  font-size: 26rpx;
+  font-weight: 600;
+  border: 1rpx solid rgba(248, 113, 113, 0.32);
+  line-height: 1;
+
+  &::after {
+    border: none;
+  }
+}
+
+/* ==================== 胶囊标签 ==================== */
+.cfy-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 16rpx;
+  border-radius: $cfy-radius-pill;
+  font-size: 21rpx;
+  font-weight: 600;
+  background: $cfy-primary-soft;
+  border: 1rpx solid rgba(56, 189, 248, 0.28);
+  color: #7DD3FC;
+}
+
+.cfy-tag--accent {
+  background: $cfy-accent-soft;
+  border-color: rgba(34, 211, 238, 0.36);
+  color: #67E8F9;
+}
+
+.cfy-tag--success {
+  background: $cfy-success-soft;
+  border-color: rgba(52, 211, 153, 0.32);
+  color: $cfy-success;
+}
+
+.cfy-tag--warning {
+  background: $cfy-warning-soft;
+  border-color: rgba(251, 191, 36, 0.32);
+  color: $cfy-warning;
+}
+
+.cfy-tag--danger {
+  background: $cfy-danger-soft;
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #FCA5A5;
+}
+
+.cfy-tag--muted {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #CBD5E1;
+}
+
+/* ==================== 输入控件 ==================== */
+.cfy-input,
+.cfy-textarea {
+  width: 100%;
+  padding: 0 24rpx;
+  border-radius: $cfy-radius-md;
+  background: var(--cfy-bg-input, rgba(3, 9, 20, 0.78));
+  border: 1.5rpx solid rgba(56, 189, 248, 0.22);
+  font-size: 27rpx;
+  color: var(--cfy-text-primary, #F8FAFC);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:focus {
+    border-color: rgba(34, 211, 238, 0.65);
+    box-shadow: 0 0 0 4rpx rgba(34, 211, 238, 0.12);
+  }
+}
+
+.cfy-input {
+  height: 84rpx;
+}
+
+.cfy-textarea {
+  min-height: 168rpx;
+  padding: 20rpx 24rpx;
+  line-height: 1.6;
+}
+
+/* ==================== 弹窗抽屉通用样式 ==================== */
+.cfy-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(2, 6, 23, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cfy-modal-sheet {
+  width: 100%;
+  max-width: 960rpx;
+  max-height: 86vh;
+  background: linear-gradient(180deg, #0D1D33 0%, #07101E 100%);
+  border-top: 1.5rpx solid rgba(56, 189, 248, 0.32);
+  border-left: 1rpx solid rgba(56, 189, 248, 0.16);
+  border-right: 1rpx solid rgba(56, 189, 248, 0.16);
+  border-radius: 36rpx 36rpx 0 0;
+  padding: 30rpx 30rpx calc(36rpx + constant(safe-area-inset-bottom));
+  padding: 30rpx 30rpx calc(36rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 22rpx;
+  overflow-y: auto;
+  color: $cfy-text-primary;
+  box-shadow: 0 -16rpx 48rpx rgba(2, 6, 23, 0.75);
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+/* 吸顶标题 + 滚动正文 + 固定底栏确认按钮弹窗布局 */
+.cfy-modal-sheet--sticky {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  max-height: 88vh;
+}
+
+.cfy-modal-sheet--sticky .cfy-modal-header {
+  flex-shrink: 0;
+  padding: 28rpx 30rpx 20rpx;
+  border-bottom: 1rpx solid rgba(56, 189, 248, 0.14);
+}
+
+.cfy-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22rpx 30rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+.cfy-modal-footer {
+  flex-shrink: 0;
+  padding: 18rpx 30rpx calc(26rpx + constant(safe-area-inset-bottom));
+  padding: 18rpx 30rpx calc(26rpx + env(safe-area-inset-bottom));
+  background: rgba(6, 13, 25, 0.96);
+  border-top: 1rpx solid rgba(56, 189, 248, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.cfy-modal-footer__cancel {
+  width: 180rpx;
+  height: 86rpx;
+  min-height: 86rpx;
+  flex-shrink: 0;
+}
+
+.cfy-modal-footer__confirm {
+  flex: 1;
+}
+
+.cfy-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.cfy-modal-title {
+  font-size: 33rpx;
+  font-weight: 800;
+  color: $cfy-text-primary;
+}
+
+.cfy-modal-close {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.15);
+  color: #CBD5E1;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==================== 横向胶囊筛选条 ==================== */
+.cfy-chip-scroll {
+  width: 100%;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cfy-chip-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12rpx;
+  padding: 4rpx 0;
+}
+
+.cfy-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  padding: 11rpx 24rpx;
+  border-radius: $cfy-radius-pill;
+  background: rgba(11, 22, 39, 0.85);
+  border: 1.5rpx solid rgba(148, 163, 184, 0.22);
+  color: #94A3B8;
+  font-size: 24rpx;
+  font-weight: 500;
+  transition: all 0.18s ease;
+
+  &.active {
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.36) 100%);
+    border-color: rgba(34, 211, 238, 0.72);
+    color: #ECFEFF;
+    font-weight: 700;
+    box-shadow: 0 4rpx 16rpx rgba(6, 182, 212, 0.22);
+  }
+}
+
+/* 等宽数字辅助类 */
+.cfy-num {
+  font-variant-numeric: tabular-nums;
+}

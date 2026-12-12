@@ -1,0 +1,33 @@
+{
+  "name": "chufaya-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "出发鸭 (Chufaya) Uni-app 移动端工程（Vue 3 + TypeScript + Vite）",
+  "scripts": {
+    "dev:h5": "uni",
+    "dev:app": "uni -p app",
+    "build:h5": "uni build",
+    "build:app": "uni build -p app",
+    "type-check": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-5030920261208001",
+    "@dcloudio/uni-app-plus": "3.0.0-5030920261208001",
+    "@dcloudio/uni-components": "3.0.0-5030920261208001",
+    "@dcloudio/uni-h5": "3.0.0-5030920261208001",
+    "@dcloudio/uni-stacktracey": "3.0.0-5030920261208001",
+    "pinia": "2.1.7",
+    "vue": "3.4.21"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "3.4.31",
+    "@dcloudio/uni-app-vite": "3.0.0-5030920261208001",
+    "@dcloudio/uni-h5-vite": "3.0.0-5030920261208001",
+    "@dcloudio/vite-plugin-uni": "3.0.0-5030920261208001",
+    "@types/node": "^20.17.0",
+    "sass": "1.77.8",
+    "typescript": "5.5.4",
+    "vite": "5.2.8",
+    "vue-tsc": "2.1.6"
+  }
+}

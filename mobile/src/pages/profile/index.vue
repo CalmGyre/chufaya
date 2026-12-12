@@ -1,0 +1,599 @@
+<template>
+  <view class="cfy-page cfy-page--tabbar profile-page">
+    <!-- 出发鸭 IP 旅人主卡 -->
+    <view class="user-hero">
+      <view class="user-row">
+        <view class="avatar-circle">
+          <text class="avatar-duck">🐥</text>
+        </view>
+        <view class="user-meta">
+          <view class="name-line">
+            <text class="user-name">
+              {{ authStore.isLoggedIn ? displayName : '未登录旅人' }}
+            </text>
+            <text v-if="authStore.isLoggedIn && travelerRank" class="rank-pill">
+              {{ travelerRank }}
+            </text>
+          </view>
+          <text class="user-account">
+            {{ authStore.isLoggedIn ? `账号：${maskedAccount}` : '登录以点亮中国星图与解锁旅行勋章' }}
+          </text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 四态数据内容区 -->
+    <PageState
+      :status="pageStatus"
+      loading-text="正在汇总个人旅行成就..."
+      :skeleton-count="2"
+      empty-icon="🐥"
+      empty-title="登录出发鸭账号"
+      empty-desc="登录后可在多设备同步中国点亮星图、旅行成就勋章、照片墙与语音攻略。"
+      empty-action-text="前往登录 / 注册"
+      error-title="个人数据同步失败"
+      :error-message="errorMessage"
+      :show-auth-action="authFailed"
+      @retry="loadProfileStats"
+      @action="goAuth"
+    >
+      <view class="profile-sections">
+        <!-- 旅途数据总览 -->
+        <view class="cfy-card stats-card">
+          <view class="card-head-row">
+            <text class="card-title">我的山河足迹</text>
+            <text class="poster-link" @tap="showPosterModal = true">🖼 生成足迹海报 ›</text>
+          </view>
+          <view class="stats-grid">
+            <view class="stat-item" @tap="goTab(ROUTES.HOME)">
+              <text class="stat-num">{{ stats.provinceCount }}</text>
+              <text class="stat-label">点亮省份</text>
+            </view>
+            <view class="stat-item" @tap="goTab(ROUTES.HOME)">
+              <text class="stat-num">{{ stats.cityCount }}</text>
+              <text class="stat-label">点亮城市</text>
+            </view>
+            <view class="stat-item" @tap="go(ROUTES.PHOTO_WALL)">
+              <text class="stat-num">{{ stats.photoCount }}</text>
+              <text class="stat-label">照片大片</text>
+            </view>
+            <view class="stat-item" @tap="go(ROUTES.GUIDES)">
+              <text class="stat-num">{{ stats.guideCount }}</text>
+              <text class="stat-label">旅行攻略</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 🏆 出发鸭旅行成就勋章墙（10 枚趣味徽章） -->
+        <view class="cfy-card badge-card">
+          <view class="card-head-row">
+            <text class="card-title">🏆 旅行成就勋章墙</text>
+            <text class="badge-counter">已解锁 {{ unlockedBadgeCount }} / {{ achievements.length }}</text>
+          </view>
+
+          <view class="badge-grid">
+            <view
+              v-for="item in achievements"
+              :key="item.code"
+              class="badge-item"
+              :class="{ unlocked: item.unlocked, [`tier-${item.tier}`]: item.unlocked }"
+              @tap="showBadgeInfo(item)"
+            >
+              <text class="badge-icon">{{ item.icon }}</text>
+              <text class="badge-name">{{ item.title }}</text>
+              <text class="badge-progress">
+                {{ item.unlocked ? '已解锁' : `${item.progress_current}/${item.progress_target}` }}
+              </text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 个性化体验与主题切换 -->
+        <view class="cfy-card menu-card">
+          <text class="card-title">个性与偏好</text>
+          <view class="menu-row" @tap="themeStore.toggleTheme()">
+            <text class="menu-label">🎨 外观主题模式</text>
+            <text class="cfy-tag cfy-tag--accent">
+              {{ themeStore.isLight ? '☀ 日光手账（点此切暗色）' : '🌌 深空星图（点此切浅色）' }}
+            </text>
+          </view>
+          <view class="menu-row" @tap="go(ROUTES.IMPORT_PREVIEW)">
+            <text class="menu-label">📷 EXIF 批量智能导图</text>
+            <text class="menu-val">一键整理相册 ›</text>
+          </view>
+          <view class="menu-row" @tap="go(ROUTES.QUICK_RECORD)">
+            <text class="menu-label">💭 旅途感想时间轴</text>
+            <text class="menu-val">查看全部心迹 ›</text>
+          </view>
+        </view>
+
+        <!-- 折叠式系统与开发者诊断区（日常不打扰旅人视野） -->
+        <view class="cfy-card menu-card">
+          <view class="card-head-row" @tap="showSystemDiag = !showSystemDiag">
+            <text class="card-title">⚙ 系统与同步设置</text>
+            <text class="menu-val">{{ showSystemDiag ? '收起 ▴' : '展开 ▾' }}</text>
+          </view>
+
+          <template v-if="showSystemDiag">
+            <view class="menu-row">
+              <text class="menu-label">上传队列状态</text>
+              <text class="menu-val">
+                待传 {{ uploadQueueStore.pendingCount }} · 失败 {{ uploadQueueStore.failedCount }}
+              </text>
+            </view>
+            <view class="menu-row" @tap="checkBackend">
+              <text class="menu-label">云端服务连通状态</text>
+              <text
+                class="cfy-tag"
+                :class="health?.status === 'ok' ? 'cfy-tag--success' : 'cfy-tag--warning'"
+              >
+                {{ healthLabel }}
+              </text>
+            </view>
+            <view class="menu-row" @tap="clearCache">
+              <text class="menu-label">清理本地非登录缓存</text>
+              <text class="menu-val">一键清理 ›</text>
+            </view>
+          </template>
+        </view>
+
+        <button
+          class="cfy-btn-danger logout-btn"
+          :loading="loggingOut"
+          :disabled="loggingOut"
+          @tap="confirmLogout"
+        >
+          {{ loggingOut ? '正在退出...' : '退出当前账号' }}
+        </button>
+      </view>
+    </PageState>
+
+    <!-- 星图海报弹窗 -->
+    <FootprintPosterModal
+      :visible="showPosterModal"
+      :nickname="displayName"
+      :rank-title="travelerRank"
+      :province-count="stats.provinceCount"
+      :city-count="stats.cityCount"
+      :photo-count="stats.photoCount"
+      :markers="markers"
+      :wishlist-markers="wishlistMarkers"
+      @close="showPosterModal = false"
+    />
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref } from 'vue'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import {
+  fetchBackendHealth,
+  fetchGlobalFootprints,
+  fetchGuides,
+  fetchPhotoWallCities,
+  fetchTravelAchievements,
+  logoutSession,
+  type FootprintMarker,
+  type HealthData,
+  type TravelAchievementItem,
+} from '@/api'
+import FootprintPosterModal from '@/components/FootprintPosterModal.vue'
+import PageState, { type PageViewStatus } from '@/components/PageState.vue'
+import {
+  ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
+  USER_INFO_KEY,
+  useAuthStore,
+} from '@/stores/auth'
+import { useThemeStore } from '@/stores/theme'
+import { useUploadQueueStore } from '@/stores/uploadQueue'
+import { extractErrorMessage, isAuthError } from '@/utils/constants'
+import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
+
+const authStore = useAuthStore()
+const themeStore = useThemeStore()
+const uploadQueueStore = useUploadQueueStore()
+
+const pageStatus = ref<PageViewStatus>('loading')
+const errorMessage = ref('')
+const authFailed = ref(false)
+const loggingOut = ref(false)
+const checkingBackend = ref(false)
+const showSystemDiag = ref(false)
+const showPosterModal = ref(false)
+const health = ref<HealthData | null>(null)
+const healthErr = ref('')
+
+const achievements = ref<TravelAchievementItem[]>([])
+const travelerRank = ref('')
+const markers = ref<FootprintMarker[]>([])
+const wishlistMarkers = ref<FootprintMarker[]>([])
+
+const stats = reactive({
+  provinceCount: 0,
+  cityCount: 0,
+  photoCityCount: 0,
+  photoCount: 0,
+  guideCount: 0,
+})
+
+const displayName = computed(() => authStore.userInfo?.nickname || authStore.userInfo?.account || '出发鸭旅人')
+const unlockedBadgeCount = computed(() => achievements.value.filter((a) => a.unlocked).length)
+
+const maskedAccount = computed(() => {
+  const acc = authStore.userInfo?.account || ''
+  if (acc.length <= 4) return acc
+  return `${acc.slice(0, 2)}****${acc.slice(-2)}`
+})
+
+const healthLabel = computed(() => {
+  if (healthErr.value) return '未连接（点此重试）'
+  if (!health.value) return '点击检测'
+  return health.value.status === 'ok'
+    ? `正常 v${health.value.version}`
+    : `部分降级 v${health.value.version}`
+})
+
+function resetStats(): void {
+  stats.provinceCount = 0
+  stats.cityCount = 0
+  stats.photoCityCount = 0
+  stats.photoCount = 0
+  stats.guideCount = 0
+  achievements.value = []
+  travelerRank.value = ''
+  markers.value = []
+  wishlistMarkers.value = []
+}
+
+async function checkBackend(): Promise<void> {
+  if (checkingBackend.value) return
+  checkingBackend.value = true
+  healthErr.value = ''
+  try {
+    health.value = await fetchBackendHealth()
+  } catch (err) {
+    health.value = null
+    healthErr.value = extractErrorMessage(err, '离线')
+  } finally {
+    checkingBackend.value = false
+  }
+}
+
+async function loadProfileStats(): Promise<void> {
+  if (!authStore.isLoggedIn) {
+    resetStats()
+    authFailed.value = false
+    errorMessage.value = ''
+    pageStatus.value = 'empty'
+    return
+  }
+
+  pageStatus.value = 'loading'
+  errorMessage.value = ''
+  authFailed.value = false
+
+  const [globalSettled, photoSettled, guidesSettled, achSettled] = await Promise.allSettled([
+    fetchGlobalFootprints(undefined, { showErrorToast: false }),
+    fetchPhotoWallCities(undefined, { showErrorToast: false }),
+    fetchGuides({ page: 1, page_size: 1 }, { showErrorToast: false }),
+    fetchTravelAchievements({ showErrorToast: false }),
+  ])
+
+  let successCount = 0
+  let firstError: unknown = null
+
+  if (globalSettled.status === 'fulfilled') {
+    successCount += 1
+    stats.provinceCount = globalSettled.value.summary.province_count
+    stats.cityCount = globalSettled.value.summary.city_count
+    markers.value = globalSettled.value.markers
+    wishlistMarkers.value = globalSettled.value.wishlist_markers || []
+  } else {
+    firstError ??= globalSettled.reason
+  }
+
+  if (photoSettled.status === 'fulfilled') {
+    successCount += 1
+    stats.photoCityCount = photoSettled.value.total_cities
+    stats.photoCount = photoSettled.value.total_photos
+  } else {
+    firstError ??= photoSettled.reason
+  }
+
+  if (guidesSettled.status === 'fulfilled') {
+    successCount += 1
+    stats.guideCount = guidesSettled.value.total
+  } else {
+    firstError ??= guidesSettled.reason
+  }
+
+  if (achSettled.status === 'fulfilled') {
+    successCount += 1
+    achievements.value = achSettled.value.achievements
+    travelerRank.value = achSettled.value.traveler_rank
+  } else {
+    firstError ??= achSettled.reason
+  }
+
+  if (successCount === 0) {
+    authFailed.value = isAuthError(firstError)
+    errorMessage.value = extractErrorMessage(firstError, '个人数据拉取失败')
+    pageStatus.value = 'error'
+    return
+  }
+
+  pageStatus.value = 'ready'
+}
+
+function showBadgeInfo(item: TravelAchievementItem): void {
+  uni.showModal({
+    title: `${item.icon} ${item.title}`,
+    content: `${item.description}\n当前进度：${item.progress_current}/${item.progress_target}${item.unlocked ? '（已解锁 ✨）' : '（继续出发点亮！）'}`,
+    showCancel: false,
+  })
+}
+
+function clearCache(): void {
+  const protectedKeys = new Set<string>([ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_INFO_KEY, 'chufaya_theme_mode'])
+  try {
+    uploadQueueStore.reset()
+    const info = uni.getStorageInfoSync()
+    for (const key of info.keys || []) {
+      if (!protectedKeys.has(key)) uni.removeStorageSync(key)
+    }
+    uni.showToast({ title: '本地非登录缓存已清理', icon: 'success' })
+  } catch {
+    uni.showToast({ title: '缓存清理完成', icon: 'none' })
+  }
+}
+
+function confirmLogout(): void {
+  if (loggingOut.value) return
+  uni.showModal({
+    title: '退出登录',
+    content: '退出后将清除本机登录凭证，云端足迹与照片墙数据不会丢失，确定退出吗？',
+    confirmColor: '#DC2626',
+    success: async (res) => {
+      if (!res.confirm || loggingOut.value) return
+      loggingOut.value = true
+      try {
+        if (authStore.refreshToken) {
+          await logoutSession(authStore.refreshToken).catch(() => undefined)
+        }
+      } finally {
+        authStore.clearAuth()
+        resetStats()
+        loggingOut.value = false
+        uni.showToast({ title: '已安全退出登录', icon: 'none' })
+        void loadProfileStats()
+      }
+    },
+  })
+}
+
+function goAuth(): void {
+  navigateTo(ROUTES.AUTH)
+}
+
+function go(path: RoutePath): void {
+  navigateTo(path)
+}
+
+function goTab(
+  path: typeof ROUTES.HOME | typeof ROUTES.EXPLORE | typeof ROUTES.FOOTPRINT | typeof ROUTES.PROFILE,
+): void {
+  switchTab(path)
+}
+
+onShow(() => {
+  void loadProfileStats()
+})
+
+onPullDownRefresh(async () => {
+  await loadProfileStats()
+  uni.stopPullDownRefresh()
+})
+</script>
+
+<style scoped lang="scss">
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22rpx;
+}
+
+.user-hero {
+  background: linear-gradient(145deg, rgba(13, 34, 59, 0.96) 0%, rgba(8, 19, 36, 0.96) 62%, rgba(6, 13, 25, 0.98) 100%);
+  border-radius: 30rpx;
+  padding: 28rpx;
+  color: #F8FAFC;
+  border: 1rpx solid rgba(56, 189, 248, 0.28);
+}
+
+.user-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.avatar-circle {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
+  border: 2rpx solid rgba(103, 232, 249, 0.55);
+  box-shadow: 0 0 28rpx rgba(6, 182, 212, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.avatar-duck {
+  font-size: 48rpx;
+}
+
+.user-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.user-name {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: #F8FAFC;
+}
+
+.rank-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(251, 191, 36, 0.2);
+  border: 1rpx solid rgba(251, 191, 36, 0.45);
+  color: #FDE68A;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.user-account {
+  font-size: 22rpx;
+  color: #94A3B8;
+}
+
+.profile-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.stats-card,
+.badge-card,
+.menu-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.card-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-title {
+  font-size: 29rpx;
+  font-weight: 800;
+  color: $cfy-text-primary;
+}
+
+.poster-link,
+.badge-counter {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: $cfy-primary;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+  padding: 20rpx 10rpx;
+  border-radius: 20rpx;
+  background: var(--cfy-bg-muted);
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.stat-num {
+  font-size: 34rpx;
+  font-weight: 800;
+  color: $cfy-primary;
+}
+
+.stat-label {
+  font-size: 21rpx;
+  color: $cfy-text-secondary;
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+}
+
+.badge-item {
+  padding: 16rpx 14rpx;
+  border-radius: 20rpx;
+  background: var(--cfy-bg-muted);
+  border: 1rpx solid var(--cfy-border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  opacity: 0.55;
+
+  &.unlocked {
+    opacity: 1;
+    border-color: rgba(56, 189, 248, 0.45);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(37, 99, 235, 0.14) 100%);
+  }
+
+  &.tier-gold,
+  &.tier-aurora {
+    border-color: rgba(251, 191, 36, 0.52);
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.14) 0%, rgba(6, 182, 212, 0.14) 100%);
+  }
+}
+
+.badge-icon {
+  font-size: 34rpx;
+}
+
+.badge-name {
+  flex: 1;
+  font-size: 23rpx;
+  font-weight: 700;
+  color: $cfy-text-primary;
+}
+
+.badge-progress {
+  font-size: 19rpx;
+  color: $cfy-primary;
+  font-weight: 700;
+}
+
+.menu-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12rpx 0;
+  border-top: 1rpx solid $cfy-border;
+}
+
+.menu-label {
+  font-size: 25rpx;
+  color: $cfy-text-primary;
+}
+
+.menu-val {
+  font-size: 23rpx;
+  color: $cfy-text-secondary;
+}
+
+.logout-btn {
+  margin-top: 8rpx;
+}
+</style>

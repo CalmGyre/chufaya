@@ -1,0 +1,68 @@
+/**
+ * 「出发鸭」全局主题配色与设计 Token（Uni-app 自动全局注入至所有 SCSS 样式）
+ *
+ * 视觉调性：星图暗夜 · 极光青蓝（Nocturnal Star-Map & Aurora Cyan）
+ * 深空曜石底色 (#040A14) + 磨砂星夜玻璃卡片 (#0B1627) + 极光青 (#22D3EE) / 电光蓝 (#2563EB)
+ */
+
+/* ==================== 品牌主色与辅助色 ==================== */
+$cfy-primary: #38BDF8;                    // 天穹亮蓝（高亮文字、活跃态、核心指标）
+$cfy-primary-light: #67E8F9;              // 极光浅青（渐变亮阶、强光文字）
+$cfy-primary-dark: #0EA5E9;               // 极光深蓝（标题强调、悬停态）
+$cfy-primary-soft: rgba(56, 189, 248, 0.14); // 主色透光胶囊底
+
+$cfy-accent: #22D3EE;                     // 极光青（地图点亮信标、天气适宜度点缀）
+$cfy-accent-soft: rgba(34, 211, 238, 0.14);  // 辅助色透光底
+
+$cfy-warm: #FBBF24;                       // 星辉暖金（徽章、草稿提示）
+$cfy-warm-soft: rgba(251, 191, 36, 0.14);
+
+/* ==================== 深空表面与玻璃层次 ==================== */
+$cfy-bg-page: #040A14;                    // 深空暗夜画布底色
+$cfy-bg-card: rgba(11, 22, 39, 0.88);     // 星夜磨砂浮层卡片
+$cfy-bg-card-solid: #0B1627;              // 实色卡片兜底（弹窗/抽屉）
+$cfy-bg-muted: rgba(15, 29, 49, 0.78);    // 次级表面 / 嵌套块 / 骨架底
+$cfy-bg-input: rgba(3, 9, 20, 0.78);      // 输入框内凹暗面
+$cfy-border: rgba(56, 189, 248, 0.16);    // 极光青细线边框
+$cfy-border-subtle: rgba(148, 163, 184, 0.14); // 柔和分割线
+
+$cfy-text-primary: #F8FAFC;               // 星白主文字
+$cfy-text-secondary: #94A3B8;             // 银灰正文
+$cfy-text-muted: #64748B;                 // 弱提示 / 时间戳 / 占位字
+$cfy-text-inverse: #FFFFFF;               // 高亮按钮纯白文字
+
+/* ==================== 语义状态色 ==================== */
+$cfy-success: #34D399;
+$cfy-success-soft: rgba(16, 185, 129, 0.15);
+$cfy-warning: #FBBF24;
+$cfy-warning-soft: rgba(245, 158, 11, 0.15);
+$cfy-danger: #F87171;
+$cfy-danger-soft: rgba(239, 68, 68, 0.15);
+$cfy-info: #38BDF8;
+$cfy-info-soft: rgba(56, 189, 248, 0.15);
+
+/* ==================== 圆角、间距与阴影 ==================== */
+$cfy-radius-sm: 14rpx;
+$cfy-radius-md: 22rpx;
+$cfy-radius-lg: 28rpx;
+$cfy-radius-pill: 999rpx;
+
+$cfy-space-xs: 12rpx;
+$cfy-space-sm: 16rpx;
+$cfy-space-md: 24rpx;
+$cfy-space-lg: 32rpx;
+$cfy-space-xl: 48rpx;
+
+$cfy-shadow-card: 0 12rpx 32rpx rgba(2, 6, 23, 0.48), inset 0 1rpx 0 rgba(125, 211, 252, 0.1);
+$cfy-shadow-float: 0 10rpx 28rpx rgba(6, 182, 212, 0.32);
+
+/* ==================== Uni-app 内置默认变量覆盖 ==================== */
+$uni-color-primary: $cfy-primary;
+$uni-color-success: $cfy-success;
+$uni-color-warning: $cfy-warning;
+$uni-color-error: $cfy-danger;
+$uni-text-color: $cfy-text-primary;
+$uni-text-color-grey: $cfy-text-muted;
+$uni-bg-color: $cfy-bg-card-solid;
+$uni-bg-color-grey: $cfy-bg-page;
+$uni-border-color: $cfy-border;

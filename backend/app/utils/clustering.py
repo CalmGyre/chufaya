@@ -1,0 +1,4 @@
+"""批量照片时空聚类算法骨架（按自然日 + 300m 距离 + 4h 时间窗口聚类）。"""
+
+DEFAULT_CLUSTER_DISTANCE_METERS = 300.0
+DEFAULT_CLUSTER_WINDOW_HOURS = 4.0

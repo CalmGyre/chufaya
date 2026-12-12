@@ -1,0 +1,987 @@
+"""国内热门探索城市知识库与坐标/行政区划查询工具（GCJ-02）。"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SpotInfo:
+    """城市探索景点/体验条目（区分室内与室外用于天气智能推荐）。"""
+
+    name: str
+    category: str  # scenery | culture | food | relax | nightlife
+    indoor: bool
+    duration_hours: float
+    description: str
+    tip: str
+
+
+@dataclass(frozen=True)
+class CityCatalogItem:
+    """单个国内城市的探索基础画像。"""
+
+    province: str
+    city: str
+    adcode: str
+    aliases: tuple[str, ...]
+    lng: float
+    lat: float
+    intro: str
+    best_seasons: tuple[str, ...]  # spring | summer | autumn | winter
+    recommended_days: int
+    tags: tuple[str, ...]
+    foods: tuple[str, ...]
+    spots: tuple[SpotInfo, ...]
+    default_weather: str
+    default_temp_c: int
+    default_humidity: int
+    default_wind_dir: str
+    default_wind_power: str
+
+
+CITY_CATALOG: tuple[CityCatalogItem, ...] = (
+    CityCatalogItem(
+        province="四川省",
+        city="成都市",
+        adcode="510100",
+        aliases=("成都", "成都市", "蓉城"),
+        lng=104.065735,
+        lat=30.659462,
+        intro="天府之国慢生活代表，大熊猫、盖碗茶与市井烟火交织的美食之都。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("food", "relax", "culture", "scenery"),
+        foods=("老灶火锅", "钟水饺", "蛋烘糕", "甜水面", "兔头"),
+        spots=(
+            SpotInfo("成都大熊猫繁育研究基地", "scenery", False, 3.5, "近距离看国宝大熊猫的最佳去处。", "建议早上 8:00 前入园，熊猫最活跃。"),
+            SpotInfo("人民公园鹤鸣茶社", "relax", False, 2.0, "百年露天茶馆体验盖碗茶与采耳。", "晴朗午后去最有老成都氛围。"),
+            SpotInfo("成都博物馆", "culture", True, 2.5, "天府广场旁免费大型综合博物馆，皮影与蜀地文物极佳。", "雨天首选室内去处，提前在公众号预约。"),
+            SpotInfo("宽窄巷子与奎星楼街", "food", False, 2.5, "青砖黛瓦巷陌配地道川味小吃街。", "傍晚逛巷子，晚饭转战奎星楼街。"),
+            SpotInfo("方所书店（太古里地下）", "culture", True, 1.5, "藏在太古里地下的魔幻建筑美学书店。", "下雨或避暑时极佳的室内打卡点。"),
+        ),
+        default_weather="多云",
+        default_temp_c=16,
+        default_humidity=72,
+        default_wind_dir="微风",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="北京市",
+        city="北京市",
+        adcode="110000",
+        aliases=("北京", "北京市", "帝都"),
+        lng=116.407394,
+        lat=39.904211,
+        intro="三千年古都底蕴与现代胡同活力共存，红墙黄瓦与博物馆巡礼必去之城。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=4,
+        tags=("culture", "scenery", "food"),
+        foods=("北京烤鸭", "铜锅涮肉", "炸酱面", "卤煮火烧", "豌豆黄"),
+        spots=(
+            SpotInfo("故宫博物院", "culture", False, 4.5, "明清皇家宫殿建筑群，中轴线气势恢宏。", "需提前 7 天晚 20:00 预约门票。"),
+            SpotInfo("中国国家博物馆", "culture", True, 3.5, "中华文明珍宝荟萃，室内展陈气候舒适。", "大风、雨雪或酷暑天绝佳室内行程。"),
+            SpotInfo("景山公园", "scenery", False, 1.5, "万春亭俯瞰故宫全景与中轴线日落。", "晴天傍晚前往光线最美。"),
+            SpotInfo("什刹海与五道营胡同", "relax", False, 2.5, "漫步胡同咖啡馆与湖畔夜景。", "适合晴好天气 Citywalk。"),
+            SpotInfo("首都博物馆", "culture", True, 2.5, "系统了解北京民俗与建城史的室内好去处。", "人流比国博少，体验更从容。"),
+        ),
+        default_weather="晴",
+        default_temp_c=12,
+        default_humidity=40,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="上海市",
+        city="上海市",
+        adcode="310000",
+        aliases=("上海", "上海市", "魔都"),
+        lng=121.473701,
+        lat=31.230416,
+        intro="海派摩登天际线与梧桐老洋房并存，咖啡馆密度全球领先的城市漫游天堂。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("culture", "nightlife", "food", "relax"),
+        foods=("生煎包", "小笼包", "本帮红烧肉", "葱油拌面", "蝴蝶酥"),
+        spots=(
+            SpotInfo("外滩与滨江步道", "nightlife", False, 2.0, "万国建筑博览群与陆家嘴夜景同框。", "19:00 亮灯后景观最佳。"),
+            SpotInfo("武康路与安福路", "relax", False, 2.5, "梧桐树下的百年洋房、买手店与精品咖啡。", "晴天上午光线柔和出片率高。"),
+            SpotInfo("上海博物馆（东馆）", "culture", True, 3.0, "中国古代艺术顶级馆藏，全室内恒温观展。", "雨天首选，建议预留半天。"),
+            SpotInfo("浦东美术馆", "culture", True, 2.5, "国际重磅艺术特展 + 镜厅框景外滩。", "傍晚观展顺便在镜厅看亮灯。"),
+        ),
+        default_weather="多云",
+        default_temp_c=17,
+        default_humidity=66,
+        default_wind_dir="东南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="浙江省",
+        city="杭州市",
+        adcode="330100",
+        aliases=("杭州", "杭州市"),
+        lng=120.155070,
+        lat=30.274084,
+        intro="山水诗画与江南茶韵相融，晴西湖与雨西湖各有动人风情。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("scenery", "relax", "culture", "food"),
+        foods=("西湖醋鱼", "片儿川", "龙井虾仁", "葱包桧", "定胜糕"),
+        spots=(
+            SpotInfo("西湖苏堤与断桥残雪", "scenery", False, 3.0, "十里荷风与湖光山色环湖漫步。", "清晨避开人潮，骑行或徒步皆宜。"),
+            SpotInfo("灵隐寺与法喜寺", "culture", False, 3.0, "千年古刹禅意山林，雨雾天亦有意境。", "穿防滑舒适鞋，早去香火清净。"),
+            SpotInfo("中国茶叶博物馆（双峰馆区）", "culture", True, 2.0, "掩映茶园中的室内茶文化展馆。", "小雨天避雨品龙井极佳。"),
+            SpotInfo("浙江省博物馆（之江馆）", "culture", True, 3.0, "富春山居图等镇馆之宝汇聚的现代大型展馆。", "雨天和夏日避暑首选室内点位。"),
+        ),
+        default_weather="小雨",
+        default_temp_c=15,
+        default_humidity=82,
+        default_wind_dir="东",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="陕西省",
+        city="西安市",
+        adcode="610100",
+        aliases=("西安", "西安市", "长安"),
+        lng=108.939770,
+        lat=34.341574,
+        intro="十三朝古都碳水之城，盛唐气象、地下军阵与城墙夜景让人梦回长安。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("culture", "food", "nightlife"),
+        foods=("肉夹馍", "羊肉泡馍", "biangbiang面", "凉皮", "甑糕"),
+        spots=(
+            SpotInfo("秦始皇帝陵博物院（兵马俑）", "culture", True, 3.5, "世界第八大奇迹，一号坑至三号坑均为室内展厅。", "雨天不受影响，建议请官方讲解。"),
+            SpotInfo("陕西历史博物馆", "culture", True, 3.0, "周秦汉唐文物殿堂。", "务必提前数日抢免费/珍宝馆票。"),
+            SpotInfo("西安城墙骑行", "scenery", False, 2.0, "环绕古城墙看落日余晖与钟鼓楼。", "晴朗傍晚从永宁门上城墙最美。"),
+            SpotInfo("大唐不夜城", "nightlife", False, 2.5, "盛唐风华实景街区与演艺灯光秀。", "天黑后亮灯氛围拉满。"),
+        ),
+        default_weather="晴",
+        default_temp_c=14,
+        default_humidity=50,
+        default_wind_dir="东北",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="重庆市",
+        city="重庆市",
+        adcode="500000",
+        aliases=("重庆", "重庆市", "山城"),
+        lng=106.551556,
+        lat=29.563009,
+        intro="8D 魔幻立体山城，两江夜景、穿楼轻轨与热辣牛油火锅构筑赛博烟火。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=3,
+        tags=("nightlife", "food", "scenery"),
+        foods=("重庆老火锅", "重庆小面", "酸辣粉", "毛血旺", "冰汤圆"),
+        spots=(
+            SpotInfo("洪崖洞与千厮门大桥", "nightlife", False, 2.0, "吊脚楼层叠灯火，大桥上是最佳全景机位。", "19:30 亮灯，切忌买所谓快速通道。"),
+            SpotInfo("山城步道与十八梯", "scenery", False, 2.5, "沿崖壁拾级而上感受老重庆市井肌理。", "穿防滑运动鞋，下坡走更省力。"),
+            SpotInfo("重庆中国三峡博物馆", "culture", True, 2.5, "系统了解巴渝文化与三峡工程的室内展馆。", "雨天/闷热天首选室内打卡点。"),
+            SpotInfo("解放碑与八一好吃街", "food", False, 2.0, "一站式打卡山城经典小吃与地道巷子火锅。", "选居民楼下的社区老火锅更地道。"),
+        ),
+        default_weather="阴",
+        default_temp_c=17,
+        default_humidity=78,
+        default_wind_dir="微风",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="福建省",
+        city="厦门市",
+        adcode="350200",
+        aliases=("厦门", "厦门市", "鹭岛"),
+        lng=118.089425,
+        lat=24.479833,
+        intro="四季如春的海滨花园城市，环岛路海风、鼓浪屿琴声与闽南古早味令人沉醉。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=3,
+        tags=("scenery", "relax", "food"),
+        foods=("沙茶面", "海蛎煎", "土笋冻", "姜母鸭", "花生汤"),
+        spots=(
+            SpotInfo("鼓浪屿万国建筑群", "scenery", False, 4.0, "红砖小洋楼与海岸礁石交错的步行小岛。", "提前线上购买轮渡往返船票。"),
+            SpotInfo("环岛路骑行与黄厝海滩", "relax", False, 2.5, "面朝大海迎风骑行看橘子海日出日落。", "晴天最佳，注意做好海边防晒。"),
+            SpotInfo("厦门市博物馆 / 鼓浪屿风琴博物馆", "culture", True, 2.0, "闽南海洋文化与百年古风琴室内展陈。", "遇到海边阵雨时的优雅去处。"),
+            SpotInfo("八市海鲜与古早味市集", "food", True, 1.5, "半室内骑楼老市场，烟火气十足。", "雨天也能舒适逛吃沙茶面与满煎糕。"),
+        ),
+        default_weather="晴",
+        default_temp_c=22,
+        default_humidity=68,
+        default_wind_dir="东北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="云南省",
+        city="大理白族自治州",
+        adcode="532900",
+        aliases=("大理", "大理市", "大理州", "大理白族自治州"),
+        lng=100.225668,
+        lat=25.589449,
+        intro="苍山雪、洱海月、下关风，全年温和宜人的慢节奏疗愈目的地。",
+        best_seasons=("spring", "summer", "autumn", "winter"),
+        recommended_days=3,
+        tags=("scenery", "relax", "food"),
+        foods=("白族酸辣鱼", "烤乳扇", "饵丝", "喜洲破酥粑粑", "野生菌火锅"),
+        spots=(
+            SpotInfo("洱海生态廊道骑行", "scenery", False, 3.5, "龙龛码头至磻溪 S 弯一路湖光苍山。", "高原紫外线强，务必做好物理防晒。"),
+            SpotInfo("喜洲古镇与麦田", "relax", False, 2.5, "白族传统民居严家大院与四季田园。", "顺路尝现烤甜咸破酥粑粑。"),
+            SpotInfo("大理州博物馆", "culture", True, 2.0, "南诏与大理国历史展陈，建筑极具白族特色。", "风大或阵雨天室内补课好去处。"),
+            SpotInfo("大理古城咖啡与书屋", "relax", True, 2.0, "古城巷弄里的独立书店与云南手冲咖啡馆。", "午后避雨放空的理想选择。"),
+        ),
+        default_weather="晴",
+        default_temp_c=19,
+        default_humidity=55,
+        default_wind_dir="西南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="山东省",
+        city="青岛市",
+        adcode="370200",
+        aliases=("青岛", "青岛市"),
+        lng=120.382640,
+        lat=36.067082,
+        intro="红瓦绿树、碧海蓝天，老城区欧式风情与清爽海鲜啤酒并重的海滨名城。",
+        best_seasons=("summer", "autumn"),
+        recommended_days=3,
+        tags=("scenery", "food", "relax"),
+        foods=("辣炒蛤蜊", "海肠捞饭", "鲅鱼水饺", "青岛原浆啤酒", "锅贴"),
+        spots=(
+            SpotInfo("八大关与第二海水浴场", "scenery", False, 3.0, "万国建筑掩映林荫与网红海堤。", "晴朗天气出片率极高。"),
+            SpotInfo("信号山公园", "scenery", False, 1.5, "360 度旋转观景台俯瞰红瓦绿树海湾。", "天气通透时视野绝佳。"),
+            SpotInfo("青岛啤酒博物馆", "culture", True, 2.0, "百年老厂房室内沉浸式参观并品尝原浆。", "雨天/海风大时的王牌室内景点。"),
+            SpotInfo("青岛德国总督楼旧址博物馆", "culture", True, 1.5, "保存完好的百年德式建筑内部陈设。", "全室内参观，雨雪不误。"),
+        ),
+        default_weather="晴",
+        default_temp_c=15,
+        default_humidity=62,
+        default_wind_dir="南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="湖南省",
+        city="长沙市",
+        adcode="430100",
+        aliases=("长沙", "长沙市", "星城"),
+        lng=112.938814,
+        lat=28.228209,
+        intro="越夜越精彩的不夜美食城，湘菜热辣鲜香、茶饮文创与岳麓文脉相得益彰。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("food", "nightlife", "culture"),
+        foods=("臭豆腐", "糖油粑粑", "口味虾", "辣椒炒肉", "米粉"),
+        spots=(
+            SpotInfo("湖南博物院", "culture", True, 3.0, "马王堆汉墓辛追夫人与素纱单衣震撼馆藏。", "提前预约，雨天室内必去。"),
+            SpotInfo("橘子洲头与岳麓山", "scenery", False, 3.5, "湘江江心洲与千年岳麓书院。", "天气晴好时登岳麓山看全城。"),
+            SpotInfo("五一广场与超级文和友", "food", True, 2.5, "复古沉浸式室内老长沙市井美食空间。", "下雨也能畅吃小龙虾与特色小吃。"),
+            SpotInfo("扬帆夜市 / 坡子街", "nightlife", False, 2.0, "烟火气十足的夜宵天堂。", "适合晚间微风不雨时打卡。"),
+        ),
+        default_weather="多云",
+        default_temp_c=18,
+        default_humidity=74,
+        default_wind_dir="北",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="江苏省",
+        city="南京市",
+        adcode="320100",
+        aliases=("南京", "南京市", "金陵"),
+        lng=118.796877,
+        lat=32.060255,
+        intro="六朝古都十朝都会，梧桐大道、明孝陵石象路与秦淮灯影满载金陵诗意。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("culture", "scenery", "food"),
+        foods=("盐水鸭", "鸭血粉丝汤", "牛肉锅贴", "美龄粥", "皮肚面"),
+        spots=(
+            SpotInfo("南京博物院", "culture", True, 3.5, "中国三大博之一，民国馆全室内穿越感十足。", "雨天/避暑首选室内地标。"),
+            SpotInfo("钟山风景区（明孝陵与梧桐大道）", "scenery", False, 4.0, "石象路四季皆画，深秋红枫梧桐绝美。", "晴天上午光线穿过林荫最美。"),
+            SpotInfo("夫子庙与老门东", "nightlife", False, 2.5, "秦淮河画舫灯影配金陵特色小吃。", "老门东人少景美，适合夜游。"),
+            SpotInfo("先锋书店（五台山总店）", "culture", True, 1.5, "防空洞改造的全球最美书店之一。", "室内静谧治愈，避雨佳选。"),
+        ),
+        default_weather="多云",
+        default_temp_c=16,
+        default_humidity=68,
+        default_wind_dir="东",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="广东省",
+        city="广州市",
+        adcode="440100",
+        aliases=("广州", "广州市", "羊城"),
+        lng=113.264385,
+        lat=23.129112,
+        intro="食在广州的千年商都，一盅两件早茶、岭南骑楼与珠江夜景交织温暖烟火。",
+        best_seasons=("autumn", "winter"),
+        recommended_days=3,
+        tags=("food", "culture", "nightlife"),
+        foods=("虾饺皇", "肠粉", "烧鹅", "双皮奶", "煲仔饭"),
+        spots=(
+            SpotInfo("老西关早茶与永庆坊", "food", True, 2.5, "岭南骑楼遮风挡雨，一盅两件慢品广府滋味。", "下雨天逛骑楼吃早茶毫无压力。"),
+            SpotInfo("广东省博物馆", "culture", True, 3.0, "潮州木雕、广彩与海洋生态展陈极佳。", "全室内舒适观展，需提前预约。"),
+            SpotInfo("沙面岛与珠江夜游", "nightlife", False, 2.5, "欧陆风情建筑群与小蛮腰珠江两岸灯光。", "傍晚凉爽无雨时散步最惬意。"),
+            SpotInfo("陈家祠", "culture", True, 1.5, "岭南传统三雕二塑建筑艺术巅峰。", "回廊连绵，小雨也能从容欣赏。"),
+        ),
+        default_weather="晴",
+        default_temp_c=23,
+        default_humidity=70,
+        default_wind_dir="东南",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="海南省",
+        city="三亚市",
+        adcode="460200",
+        aliases=("三亚", "三亚市"),
+        lng=109.511909,
+        lat=18.252847,
+        intro="北纬 18° 热带椰风海韵，冬季避寒玩海、冲浪与热带雨林探秘胜地。",
+        best_seasons=("winter", "spring"),
+        recommended_days=4,
+        tags=("scenery", "relax", "food"),
+        foods=("椰子鸡", "清补凉", "糟粕醋火锅", "抱罗粉", "海鲜大排档"),
+        spots=(
+            SpotInfo("亚龙湾与太阳湾公路", "scenery", False, 3.5, "玻璃海与最美环海公路兜风。", "晴天海水湛蓝，注意高倍防晒。"),
+            SpotInfo("椰梦长廊日落", "relax", False, 1.5, "绵延椰林沙滩守候粉色晚霞。", "17:30 左右到海韵酒店对面段最佳。"),
+            SpotInfo("三亚国际免税城 / 室内海洋馆", "relax", True, 3.0, "热带午后暴晒或阵雨时的舒适室内行程。", "全空调室内空间，休闲购物两相宜。"),
+        ),
+        default_weather="晴",
+        default_temp_c=26,
+        default_humidity=72,
+        default_wind_dir="东",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="黑龙江省",
+        city="哈尔滨市",
+        adcode="230100",
+        aliases=("哈尔滨", "哈尔滨市", "尔滨", "冰城"),
+        lng=126.534967,
+        lat=45.803775,
+        intro="浪漫东方莫斯科，冬季冰雪童话王国与夏季清爽避暑名城。",
+        best_seasons=("winter", "summer"),
+        recommended_days=3,
+        tags=("scenery", "culture", "food"),
+        foods=("锅包肉", "铁锅炖大鹅", "马迭尔冰棍", "红肠", "俄式西餐"),
+        spots=(
+            SpotInfo("中央大街与圣索菲亚教堂", "scenery", False, 3.0, "百年面包石步行街与拜占庭穹顶广场。", "冬季注意防寒防滑，夜景极美。"),
+            SpotInfo("哈尔滨冰雪大世界", "nightlife", False, 4.0, "世界级冰雕光影乐园（冬季限定）。", "穿足保暖装备并给手机贴暖宝宝。"),
+            SpotInfo("哈尔滨大剧院 / 黑龙江省博物馆", "culture", True, 2.5, "极寒大风雪天绝佳室内文化取暖地标。", "建筑美学与历史人文兼得。"),
+        ),
+        default_weather="多云",
+        default_temp_c=-6,
+        default_humidity=60,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="甘肃省",
+        city="兰州市",
+        adcode="620100",
+        aliases=("兰州", "兰州市"),
+        lng=103.834303,
+        lat=36.061089,
+        intro="黄河穿城而过的丝路重镇，一碗牛肉面开启大西北与甘南自驾序章。",
+        best_seasons=("summer", "autumn"),
+        recommended_days=2,
+        tags=("food", "culture", "scenery"),
+        foods=("兰州牛肉面", "甜醅子奶茶", "手抓羊肉", "牛奶鸡蛋醪糟", "灰豆子"),
+        spots=(
+            SpotInfo("中山桥与黄河风情线", "scenery", False, 2.0, "天下黄河第一桥与白塔山日落。", "晴朗傍晚沿黄河散步最惬意。"),
+            SpotInfo("甘肃省博物馆", "culture", True, 3.0, "镇馆之宝铜奔马（马踏飞燕）与丝路彩陶。", "免费需预约，风沙或雨雪天室内首选。"),
+            SpotInfo("正宁路夜市", "food", False, 1.5, "牛奶鸡蛋醪糟与烤羊肉串西北烟火。", "晚间前往体验地道西北小吃。"),
+        ),
+        default_weather="晴",
+        default_temp_c=11,
+        default_humidity=38,
+        default_wind_dir="西",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="西藏自治区",
+        city="拉萨市",
+        adcode="540100",
+        aliases=("拉萨", "拉萨市", "日光城"),
+        lng=91.17211,
+        lat=29.652491,
+        intro="雪域高原日光之城，布达拉宫金顶与八廓街酥油茶香交织出纯净治愈的慢时光。",
+        best_seasons=("summer", "autumn"),
+        recommended_days=4,
+        tags=("scenery", "culture", "relax"),
+        foods=("藏式甜茶", "牦牛肉火锅", "酥油茶", "藏面", "青稞酸奶"),
+        spots=(
+            SpotInfo("布达拉宫", "culture", False, 3.0, "世界上海拔最高的宫堡式古建筑群，红白宫殿气势恢宏。", "需提前预约门票，放慢步速防高反。"),
+            SpotInfo("西藏博物馆", "culture", True, 2.5, "系统领略雪域唐卡、佛像与高原民俗的现代化室内展馆。", "午后强紫外线或风沙天气绝佳室内行程。"),
+            SpotInfo("八廓街与甜茶馆", "relax", True, 2.0, "漫步千年转经道后钻进老甜茶馆喝杯热甜茶。", "傍晚光线柔和，室内茶馆休憩舒适。"),
+            SpotInfo("罗布林卡", "scenery", False, 2.0, "高原园林与夏日宫殿，绿树繁花相映成趣。", "晴天上午前往，注意防晒补水。"),
+        ),
+        default_weather="晴",
+        default_temp_c=13,
+        default_humidity=28,
+        default_wind_dir="西",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="云南省",
+        city="大理白族自治州",
+        adcode="532900",
+        aliases=("大理", "大理市", "大理州", "大理白族自治州"),
+        lng=100.225668,
+        lat=25.589449,
+        intro="苍山雪与洱海月相映成诗，环海骑行、白族村落与风花雪月慢生活圣地。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=4,
+        tags=("scenery", "relax", "culture", "food"),
+        foods=("白族生皮", "喜洲粑粑", "酸辣鱼", "烤乳扇", "野生菌火锅"),
+        spots=(
+            SpotInfo("洱海生态廊道（龙龛码头）", "scenery", False, 3.0, "清晨追日出与水杉倒影的绝美环海骑行道。", "晴天早上 7:00 前去龙龛码头看日出最震撼。"),
+            SpotInfo("喜洲古镇稻田与转角楼", "scenery", False, 2.5, "四季皆景的田园白族古镇，麦浪与老建筑同框。", "刚出炉的甜咸双拼喜洲粑粑一定要尝。"),
+            SpotInfo("大理州博物馆", "culture", True, 2.0, "系统呈现南诏国与大理国历史文物的园林式展馆。", "午后紫外线强或下雨时的极佳室内去处。"),
+            SpotInfo("大理古城与床单厂艺术区", "relax", False, 2.5, "独立书店、手作市集与民谣小酒馆聚集地。", "避开主街商业区，往人民路下段和广武路逛。"),
+        ),
+        default_weather="晴",
+        default_temp_c=18,
+        default_humidity=55,
+        default_wind_dir="西南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="云南省",
+        city="丽江市",
+        adcode="530700",
+        aliases=("丽江", "丽江市"),
+        lng=100.233026,
+        lat=26.872108,
+        intro="日照金山下的纳西古城，玉龙雪山、蓝月谷与束河古镇编织出高原梦幻画卷。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=4,
+        tags=("scenery", "culture", "relax"),
+        foods=("腊排骨火锅", "鸡豆凉粉", "纳西烤鱼", "黑山羊火锅", "鲜花饼"),
+        spots=(
+            SpotInfo("玉龙雪山与蓝月谷", "scenery", False, 5.0, "海拔 4680 米冰川公园与蒂芙尼蓝雪山湖泊。", "大索道门票需提前抢，随身备氧气瓶与冲锋衣。"),
+            SpotInfo("白沙古镇", "relax", False, 2.5, "抬头即见玉龙雪山的原生态纳西古村落。", "找一家二楼露台咖啡馆远眺雪山发呆。"),
+            SpotInfo("东巴文化博物馆", "culture", True, 2.0, "深入了解东巴象形文字与纳西族民俗的室内展馆。", "雨雪天或高原休整期极佳室内点位。"),
+            SpotInfo("丽江古城狮子山观景台", "nightlife", False, 2.0, "傍晚俯瞰层叠青瓦古城灯火渐起。", "晴天黄昏光线最具层次感。"),
+        ),
+        default_weather="晴",
+        default_temp_c=16,
+        default_humidity=48,
+        default_wind_dir="西南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="江西省",
+        city="景德镇市",
+        adcode="360200",
+        aliases=("景德镇", "景德镇市", "瓷都"),
+        lng=117.17842,
+        lat=29.268836,
+        intro="千年瓷都摇身变为青年手作艺术乌托邦，逛市集、捏泥巴、淘独一无二的手工瓷器。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("culture", "relax", "food"),
+        foods=("冷粉", "饺子粑", "碱水粑", "油条包麻糍", "牛骨粉"),
+        spots=(
+            SpotInfo("中国陶瓷博物馆", "culture", True, 2.5, "打卡爆火“无语菩萨”与千年御窑精品瓷器。", "全室内恒温，需提前小程序免费预约。"),
+            SpotInfo("御窑博物馆与陶阳里", "culture", True, 3.0, "拱形红砖美学建筑，日落亮灯后水面倒影惊艳。", "室内外兼修，傍晚入馆可同时拍白昼与夜景。"),
+            SpotInfo("陶溪川文创街区夜市", "nightlife", False, 2.5, "周五至周日晚上开放的青年陶瓷创意市集。", "强烈建议把行程安排涵盖周末晚上。"),
+            SpotInfo("雕塑瓷厂与乐天陶社", "relax", False, 3.0, "手串、咖啡与独立瓷器工作室云集的淘货天堂。", "周六上午的乐天市集品质最高。"),
+        ),
+        default_weather="多云",
+        default_temp_c=19,
+        default_humidity=68,
+        default_wind_dir="东北",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="福建省",
+        city="泉州市",
+        adcode="350500",
+        aliases=("泉州", "泉州市", "鲤城"),
+        lng=118.675675,
+        lat=24.874132,
+        intro="半城烟火半城仙的宋元海丝起点，红砖古厝、簪花围与遍地古早味小吃令人流连。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=3,
+        tags=("culture", "food", "relax"),
+        foods=("面线糊", "姜母鸭", "四果汤", "土笋冻", "烧肉粽"),
+        spots=(
+            SpotInfo("开元寺与西街", "culture", False, 2.5, "千年东西双塔与烟火气十足的闽南老街。", "上西街天台咖啡馆可拍双塔与日落同框。"),
+            SpotInfo("泉州海外交通史博物馆", "culture", True, 2.0, "全国独一无二的海上丝绸之路专题室内展馆。", "雨天或正午暴晒时必逛室内宝藏馆。"),
+            SpotInfo("蟳埔民俗文化村", "culture", False, 2.5, "蚝壳厝渔村体验非遗簪花围拍照。", "晴天下午三点后海边光线最温柔。"),
+            SpotInfo("洛伽寺海上佛国", "scenery", False, 2.0, "建在海岸礁石上的绝美寺庙，潮涨如浮海面。", "出发前查好潮汐表，涨潮时最出片。"),
+        ),
+        default_weather="多云",
+        default_temp_c=22,
+        default_humidity=72,
+        default_wind_dir="东南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="山东省",
+        city="威海市",
+        adcode="371000",
+        aliases=("威海", "威海市"),
+        lng=122.121714,
+        lat=37.511656,
+        intro="干净治愈的北方海滨小城，夏日果冻海与冬日海边大雪童话皆是顶流体验。",
+        best_seasons=("summer", "autumn", "winter"),
+        recommended_days=3,
+        tags=("scenery", "relax", "food"),
+        foods=("海肠捞饭", "鲅鱼饺子", "乳山生蚝", "韩式炸酱面", "无花果"),
+        spots=(
+            SpotInfo("火炬八街与国际海水浴场", "scenery", False, 2.0, "通向蔚蓝大海的坡道与日系彩房街景。", "早晨 7 点前人最少，晴天海水呈清澈蓝。"),
+            SpotInfo("猫头山环海路", "scenery", False, 3.0, "绝美悬崖海岸线自驾与骑行观景台群。", "2 号和 3 号观景台视角最震撼。"),
+            SpotInfo("中国甲午战争博物院（刘公岛）", "culture", True, 3.0, "近代海防历史实景与室内陈列馆。", "海风大时优先参观室内展区。"),
+            SpotInfo("韩乐坊夜市", "food", False, 2.0, "地道韩餐与胶东海鲜小吃云集的夜生活中心。", "晚上去吃烤肉、鱼饼和生蚝氛围拉满。"),
+        ),
+        default_weather="晴",
+        default_temp_c=14,
+        default_humidity=60,
+        default_wind_dir="北",
+        default_wind_power="4",
+    ),
+    CityCatalogItem(
+        province="吉林省",
+        city="延边朝鲜族自治州",
+        adcode="222400",
+        aliases=("延吉", "延吉市", "延边", "延边州", "延边朝鲜族自治州"),
+        lng=129.508946,
+        lat=42.891254,
+        intro="不用出国就能沉浸式打卡的边境美食天堂，双语弹幕墙、水上早市与朝鲜族美味吃到撑。",
+        best_seasons=("summer", "autumn", "winter"),
+        recommended_days=3,
+        tags=("food", "culture", "nightlife"),
+        foods=("延吉冷面", "参鸡汤", "炭火烤肉", "打糕", "米酒奶油米糕"),
+        spots=(
+            SpotInfo("水上市场早市", "food", False, 1.5, "清晨五点半开市的朝鲜族烟火早餐江湖。", "现打米糕、七彩米肠、明太鱼趁热吃最香。"),
+            SpotInfo("中国朝鲜族民俗园", "culture", False, 2.5, "青瓦白墙传统建筑群，换装拍写真超有氛围。", "晴天上午光线最好，记得提前预约妆造。"),
+            SpotInfo("延边博物馆", "culture", True, 2.0, "了解延边历史与朝鲜族民俗的免费室内场馆。", "酷寒或雨雪天暖气充足的宝藏室内点。"),
+            SpotInfo("延大网红弹幕墙", "nightlife", False, 1.5, "夜晚霓虹双语招牌林立，手捧延吉咖啡打卡。", "天黑亮灯后拍照最有电影感。"),
+        ),
+        default_weather="晴",
+        default_temp_c=8,
+        default_humidity=50,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="广东省",
+        city="汕头市",
+        adcode="440500",
+        aliases=("汕头", "汕头市", "潮汕"),
+        lng=116.681972,
+        lat=23.354091,
+        intro="为了吃专门飞一趟也绝对值得的美食孤岛，牛肉火锅、生腌与百年骑楼老城韵味无穷。",
+        best_seasons=("autumn", "winter", "spring"),
+        recommended_days=3,
+        tags=("food", "culture", "scenery"),
+        foods=("潮汕手打牛肉火锅", "生腌膏蟹", "肠粉", "卤鹅", "甘草水果"),
+        spots=(
+            SpotInfo("汕头小公园历史文化街区", "culture", False, 2.5, "全国最大放射状民国骑楼建筑群与中山纪念亭。", "傍晚亮灯时骑楼氛围绝美，雨天也可沿骑楼漫步。"),
+            SpotInfo("南澳岛环海公路", "scenery", False, 5.0, "跨海大桥直通绝美灯塔群与蔚蓝海湾。", "晴天租车环岛，三囱崖灯塔和青澳湾必去。"),
+            SpotInfo("汕头开埠文化陈列馆", "culture", True, 1.5, "欧式洋楼里的百年通商口岸记忆展馆。", "正午避暑或雨天室内逛展首选。"),
+            SpotInfo("龙眼南路美食街", "food", False, 2.0, "从糖水、肠粉到果汁冰一站式吃遍潮汕。", "建议多带几个胃，每家只点小份拼着吃。"),
+        ),
+        default_weather="多云",
+        default_temp_c=23,
+        default_humidity=74,
+        default_wind_dir="东南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="湖北省",
+        city="恩施土家族苗族自治州",
+        adcode="422800",
+        aliases=("恩施", "恩施市", "恩施州", "恩施土家族苗族自治州"),
+        lng=109.48699,
+        lat=30.283114,
+        intro="藏在武陵山腹地的仙本那秘境，绝壁大峡谷、悬浮玻璃海与清凉土家吊脚楼。",
+        best_seasons=("spring", "summer", "autumn"),
+        recommended_days=4,
+        tags=("scenery", "culture", "food"),
+        foods=("张关合渣", "土家腊肉", "炕小土豆", "油香儿", "柏杨豆干"),
+        spots=(
+            SpotInfo("恩施大峡谷（七星寨）", "scenery", False, 5.0, "百里绝壁、千丈瀑布与震撼的一炷香奇观。", "穿防滑徒步鞋，晴天云海翻涌如仙境。"),
+            SpotInfo("屏山大峡谷", "scenery", False, 3.5, "清澈见底的碧绿溪水拍出“悬浮小船”大片。", "晴天正午阳光直射谷底时水最透亮。"),
+            SpotInfo("恩施土司城与博物馆", "culture", True, 2.5, "宏伟土家族建筑群与巴文化室内陈列馆。", "雨雾天安排土司城和博物馆体验更佳。"),
+            SpotInfo("土家女儿城", "nightlife", False, 2.0, "夜晚摔碗酒、摆手舞与地道土家风味一条街。", "傍晚前往感受热闹民俗演出。"),
+        ),
+        default_weather="多云",
+        default_temp_c=18,
+        default_humidity=76,
+        default_wind_dir="微风",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="新疆维吾尔自治区",
+        city="伊犁哈萨克自治州",
+        adcode="654000",
+        aliases=("伊犁", "伊宁", "伊宁市", "伊犁州", "伊犁哈萨克自治州"),
+        lng=81.324182,
+        lat=43.916862,
+        intro="塞外江南的极致视觉盛宴，雪山、云杉、花海草原与蓝色六星街构筑梦幻疆域。",
+        best_seasons=("summer", "spring", "autumn"),
+        recommended_days=6,
+        tags=("scenery", "relax", "food"),
+        foods=("手工冰淇淋", "烤包子", "大盘鸡", "纳仁面", "羊肉抓饭"),
+        spots=(
+            SpotInfo("那拉提空中草原", "scenery", False, 5.0, "雪山脚下的立体高山草甸与溪流骏马。", "自驾票需提前预约，昼夜温差大备防风外套。"),
+            SpotInfo("赛里木湖（大西洋最后一滴眼泪）", "scenery", False, 4.5, "湛蓝高原冰川湖泊，环湖每一步都是桌面壁纸。", "晴天环湖顺时针开，S 弯和点将台必停。"),
+            SpotInfo("伊宁六星街与喀赞其", "culture", False, 3.0, "马卡龙蓝门窗小巷配手工冰淇淋与手风琴声。", "午后光影温柔，适合慢慢扫街品美食。"),
+            SpotInfo("伊犁州博物馆", "culture", True, 2.0, "深入了解丝路北道草原文明与西域风物。", "行程中转或大风天室内避风首选。"),
+        ),
+        default_weather="晴",
+        default_temp_c=17,
+        default_humidity=45,
+        default_wind_dir="西",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="新疆维吾尔自治区",
+        city="阿勒泰地区",
+        adcode="654300",
+        aliases=("阿勒泰", "阿勒泰市", "阿勒泰地区", "喀纳斯", "禾木"),
+        lng=88.141253,
+        lat=47.844924,
+        intro="神的自留地与人类滑雪起源地，禾木晨雾木屋、喀纳斯三湾秋色与粉雪童话。",
+        best_seasons=("summer", "autumn", "winter"),
+        recommended_days=6,
+        tags=("scenery", "relax"),
+        foods=("冷水狗鱼", "土火锅", "咸奶茶", "包尔萨克", "烤羊肉串"),
+        spots=(
+            SpotInfo("喀纳斯湖与三湾", "scenery", False, 5.0, "神仙湾晨雾、月亮湾碧水与卧龙湾绝美徒步线。", "9 月下旬金秋白桦林堪称国内天花板。"),
+            SpotInfo("禾木村哈登观景台", "scenery", False, 4.0, "图瓦人尖顶木屋袅袅炊烟与雪山草原。", "清晨 7 点登台看日出与晨雾覆盖全村。"),
+            SpotInfo("将军山国际滑雪度假区", "scenery", False, 4.0, "落日余晖中滑粉雪的顶级浪漫雪场。", "冬季晴天傍晚山顶夕阳派对不容错过。"),
+            SpotInfo("阿勒泰地区博物馆", "culture", True, 1.5, "馆藏珍贵陨铁与古老岩画的室内文化空间。", "大雪或大风天极佳室内休整点。"),
+        ),
+        default_weather="晴",
+        default_temp_c=10,
+        default_humidity=42,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="西藏自治区",
+        city="林芝市",
+        adcode="540400",
+        aliases=("林芝", "林芝市"),
+        lng=94.36149,
+        lat=29.649128,
+        intro="低海拔西藏江南，春季十里野生桃花映雪山、南迦巴瓦日照金山震撼灵魂。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=4,
+        tags=("scenery", "relax"),
+        foods=("鲁朗石锅鸡", "藏香猪", "松茸炖鸡", "酥油茶", "青稞饼"),
+        spots=(
+            SpotInfo("索松村（南迦巴瓦峰观景）", "scenery", False, 4.0, "直面中国最美雪山南迦巴瓦的绝佳机位。", "秋冬季与 3-4 月晴天见到真容的概率最高。"),
+            SpotInfo("巴松措景区", "scenery", False, 3.5, "红教圣湖碧玉般嵌入雪山原始森林之间。", "晴天湖水呈翡翠绿，可乘船或轻徒步。"),
+            SpotInfo("鲁朗林海与扎西岗村", "relax", False, 3.0, "牧场、云海与鲜美石锅鸡组成的瑞士风画卷。", "逛完林海一定要吃一锅热腾腾的鲁朗石锅鸡。"),
+            SpotInfo("林芝市自然博物馆", "culture", True, 1.5, "展示雅鲁藏布大峡谷生态奇迹的室内展馆。", "雨季或初上高原休整期的舒适室内去处。"),
+        ),
+        default_weather="多云",
+        default_temp_c=14,
+        default_humidity=54,
+        default_wind_dir="东南",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="甘肃省",
+        city="酒泉市",
+        adcode="620900",
+        aliases=("敦煌", "敦煌市", "酒泉", "酒泉市"),
+        lng=94.66196,
+        lat=40.142128,
+        intro="大漠孤烟与千年飞天艺术交汇的丝路明珠，莫高窟壁画与鸣沙山星空一生必去。",
+        best_seasons=("spring", "autumn", "summer"),
+        recommended_days=3,
+        tags=("culture", "scenery", "nightlife"),
+        foods=("驴肉黄面", "胡羊焖饼", "杏皮水", "红柳大串", "酿皮子"),
+        spots=(
+            SpotInfo("莫高窟", "culture", True, 4.0, "跨越千年的世界级石窟壁画与彩塑艺术宝库。", "A 类票务必提前 30 天官网预约，洞窟内恒温。"),
+            SpotInfo("鸣沙山月牙泉", "scenery", False, 3.5, "大漠沙丘环抱一弯清泉，傍晚万人星空演唱会超燃。", "下午 17:00 后入园避烈日，租鞋套防进沙。"),
+            SpotInfo("敦煌博物馆", "culture", True, 2.0, "丝路简牍、彩塑与复原洞窟免费深度逛展。", "正午避晒或沙尘大风天必去的室内殿堂。"),
+            SpotInfo("沙洲夜市", "food", False, 2.0, "大漠灯火与地道河西走廊美食手工艺品大本营。", "来一杯冰镇杏皮水配红柳烤肉。"),
+        ),
+        default_weather="晴",
+        default_temp_c=16,
+        default_humidity=24,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="广西壮族自治区",
+        city="桂林市",
+        adcode="450300",
+        aliases=("桂林", "桂林市", "阳朔"),
+        lng=110.299121,
+        lat=25.274215,
+        intro="水墨丹青走进现实的喀斯特山水之城，漓江竹筏、遇龙河骑行与烟雨峰林如梦似幻。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=4,
+        tags=("scenery", "relax", "food"),
+        foods=("桂林米粉", "阳朔啤酒鱼", "荔浦芋头扣肉", "恭城油茶", "田螺酿"),
+        spots=(
+            SpotInfo("漓江精华段与兴坪古镇", "scenery", False, 3.5, "打卡 20 元人民币背景取景地与九马画山。", "雨后烟云缭绕更有水墨画意境，晴天倒影绝美。"),
+            SpotInfo("阳朔遇龙河人工竹筏", "relax", False, 3.0, "金龙桥至旧县段纯手工撑筏穿行田园峰林。", "下游十里画廊租辆小电驴骑行极惬意。"),
+            SpotInfo("桂林博物馆", "culture", True, 2.0, "梅瓶珍藏与壮瑶民俗文化室内大型展馆。", "暴雨天极佳室内备选行程。"),
+            SpotInfo("象鼻山与东西巷", "scenery", False, 2.0, "免费打卡课本里的桂林城徽与夜景历史街区。", "清晨人少，晚上顺逛逍遥楼和东西巷。"),
+        ),
+        default_weather="多云",
+        default_temp_c=21,
+        default_humidity=75,
+        default_wind_dir="南",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="河南省",
+        city="洛阳市",
+        adcode="410300",
+        aliases=("洛阳", "洛阳市", "神都"),
+        lng=112.45404,
+        lat=34.619682,
+        intro="十三朝古都盛唐风华犹在，龙门石窟夜色、满城汉服提灯与四月国色天香牡丹。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=3,
+        tags=("culture", "nightlife", "food"),
+        foods=("牛肉汤", "不翻汤", "水席连汤肉片", "烫面角", "浆面条"),
+        spots=(
+            SpotInfo("龙门石窟", "culture", False, 3.5, "卢舍那大佛千年微笑与伊河两岸万佛崖壁。", "下午 16:00 入园可连看白天石窟与 19:00 亮灯夜景。"),
+            SpotInfo("洛阳博物馆与古墓博物馆", "culture", True, 3.0, "全国独一无二的历代帝王文物与地下古墓实景馆。", "风沙或雨雪天气的顶级室内文化巡礼。"),
+            SpotInfo("应天门与洛邑古城", "nightlife", False, 2.5, "穿汉服提灯游盛唐宫阙夜景，梦回神都洛阳。", "夜晚亮灯氛围感极强，提前预约演出。"),
+            SpotInfo("老君山风景区", "scenery", False, 5.5, "远赴人间惊鸿宴，一睹金顶云海亮灯奇观。", "山顶温差大，一定带防风羽绒或冲锋衣。"),
+        ),
+        default_weather="晴",
+        default_temp_c=16,
+        default_humidity=50,
+        default_wind_dir="东北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="江苏省",
+        city="扬州市",
+        adcode="321000",
+        aliases=("扬州", "扬州市"),
+        lng=119.412966,
+        lat=32.39421,
+        intro="烟花三月下扬州，早上皮包水吃精致淮扬早茶、晚上水包皮泡澡捏脚的极致松弛感。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=2,
+        tags=("relax", "food", "culture"),
+        foods=("烫干丝", "蟹黄汤包", "翡翠烧麦", "扬州炒饭", "狮子头"),
+        spots=(
+            SpotInfo("瘦西湖", "scenery", False, 3.5, "五亭桥、二十四桥与两岸垂柳摇橹船画卷。", "春季琼花与桃花盛开时最美，清晨入园人少。"),
+            SpotInfo("扬州中国大运河博物馆", "culture", True, 3.0, "沉浸式 5G 裸眼运河船舱与古街实景室内顶级大馆。", "免费但超火，务必提前 3 天蹲点预约！"),
+            SpotInfo("个园与何园", "culture", False, 2.5, "中国四大名园四季假山与晚清第一园复道回廊。", "细雨天逛园林反而别有江南诗意。"),
+            SpotInfo("皮市街与东关街", "food", False, 2.0, "文艺咖啡馆、手账文创与老字号淮扬小吃荟萃。", "皮市街拍照打卡后步行去东关街觅食。"),
+        ),
+        default_weather="多云",
+        default_temp_c=18,
+        default_humidity=66,
+        default_wind_dir="东南",
+        default_wind_power="≤3",
+    ),
+    CityCatalogItem(
+        province="广东省",
+        city="珠海市",
+        adcode="440400",
+        aliases=("珠海", "珠海市"),
+        lng=113.576726,
+        lat=22.270715,
+        intro="浪漫滨海情侣路与港珠澳大桥海景相伴，四季如春的粤港澳大湾区海风慢城。",
+        best_seasons=("autumn", "winter", "spring"),
+        recommended_days=2,
+        tags=("scenery", "relax", "food"),
+        foods=("横琴生蚝", "茶果", "猪扒包", "广式糖水", "海鲜大排档"),
+        spots=(
+            SpotInfo("情侣路与日月贝大剧院", "scenery", False, 3.0, "沿着椰林海滨步道骑行，远眺洁白贝壳大剧院。", "晴天傍晚在爱情邮局灯塔看日落超浪漫。"),
+            SpotInfo("景山道与城市阳台", "scenery", False, 2.0, "高空森林栈道俯瞰绝美海岸线与澳门天际线。", "视野开阔，免费预约即可漫步。"),
+            SpotInfo("珠海博物馆", "culture", True, 2.0, "海滨现代建筑内的岭南海洋历史展馆。", "午后避暑或阵雨时的舒适室内打卡点。"),
+            SpotInfo("外伶仃岛 / 东澳岛", "scenery", False, 5.0, "乘船 1 小时抵达的纯净离岛果冻海。", "提前在公众号买好香洲港往返船票。"),
+        ),
+        default_weather="晴",
+        default_temp_c=24,
+        default_humidity=72,
+        default_wind_dir="东南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="新疆维吾尔自治区",
+        city="喀什地区",
+        adcode="653100",
+        aliases=("喀什", "喀什市", "喀什地区"),
+        lng=75.989138,
+        lat=39.467664,
+        intro="不到喀什不算到新疆，迷宫般的生土古城、百年老茶馆与帕米尔高原冰川震撼人心。",
+        best_seasons=("spring", "autumn"),
+        recommended_days=4,
+        tags=("culture", "scenery", "food"),
+        foods=("缸子肉", "鸽子汤", "烤全羊", "石榴汁", "烤蛋"),
+        spots=(
+            SpotInfo("喀什古城（东西城）", "culture", False, 4.0, "活着的千年西域古城，彩虹巷、花盆巴扎随手出大片。", "上午 10:30 东门开城仪式很有仪式感。"),
+            SpotInfo("百年老茶馆", "relax", True, 1.5, "二楼阳台上喝一壶玫瑰花茶听热瓦普弹唱。", "正午烈日或微风天坐在室内地毯歇脚绝佳。"),
+            SpotInfo("白沙湖与慕士塔格峰", "scenery", False, 6.0, "帕米尔高原银白沙山倒映湛蓝湖面的异星奇观。", "需提前免费办理边防证，高海拔注意防寒。"),
+            SpotInfo("汗巴扎夜市", "food", False, 2.0, "香气四溢的西域烟火美食长街。", "酸奶粽子和缸子肉一定趁热尝。"),
+        ),
+        default_weather="晴",
+        default_temp_c=18,
+        default_humidity=30,
+        default_wind_dir="西北",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="福建省",
+        city="福州市",
+        adcode="350100",
+        aliases=("福州", "福州市", "平潭", "榕城"),
+        lng=119.296494,
+        lat=26.074507,
+        intro="绿树成荫的有福之州，三坊七巷百年名人故居、烟台山洋房与平潭追蓝眼泪。",
+        best_seasons=("spring", "autumn", "winter"),
+        recommended_days=3,
+        tags=("culture", "food", "scenery"),
+        foods=("佛跳墙", "鱼丸", "肉燕", "捞化", "芋泥"),
+        spots=(
+            SpotInfo("三坊七巷与爱心树", "culture", False, 2.5, "明清坊巷建筑博物馆，林觉民故居与古厝白墙。", "清晨避开人流，顺路品尝同利肉燕和花生汤。"),
+            SpotInfo("烟台山历史风貌区", "relax", False, 2.5, "万国建筑老洋房、独立书店与闽江日落观景台。", "最适合晴天午后 Citywalk 喝咖啡。"),
+            SpotInfo("福建博物院", "culture", True, 2.0, "西湖公园畔大型省博，馆藏珍贵德化白瓷与漆器。", "下雨或高温天首选室内场馆。"),
+            SpotInfo("平潭北部生态廊道与长江澳", "scenery", False, 4.5, "白色大风车海岸与春夏奇幻“蓝眼泪”荧光海。", "4-6 月夜晚追泪概率最高，海风大备外套。"),
+        ),
+        default_weather="多云",
+        default_temp_c=21,
+        default_humidity=72,
+        default_wind_dir="东南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="云南省",
+        city="迪庆藏族自治州",
+        adcode="533400",
+        aliases=("香格里拉", "香格里拉市", "迪庆", "迪庆州", "迪庆藏族自治州"),
+        lng=99.706463,
+        lat=27.826853,
+        intro="离天堂最近的秘境高原，松赞林寺金顶、普达措森林湖泊与梅里雪山日照金山。",
+        best_seasons=("spring", "summer", "autumn"),
+        recommended_days=4,
+        tags=("scenery", "culture", "relax"),
+        foods=("牦牛肉火锅", "酥油茶", "青稞饼", "尼西土锅鸡", "松茸"),
+        spots=(
+            SpotInfo("噶丹·松赞林寺", "culture", False, 3.0, "云南规模最大藏传佛教寺院，素有“小布达拉宫”美誉。", "绕拉姆央措湖栈道拍金顶倒影绝美。"),
+            SpotInfo("普达措国家公园", "scenery", False, 4.0, "属都湖栈道穿行高原原始冷杉林与草甸牧场。", "海拔 3600 米以上，缓步游览注意保暖。"),
+            SpotInfo("独克宗古城与大佛寺转经筒", "nightlife", False, 2.5, "世界最大镀金转经筒，夜晚古城灯光庄严温暖。", "傍晚登龟山公园俯瞰古城夜色。"),
+            SpotInfo("迪庆州博物馆", "culture", True, 1.5, "茶马古道历史与雪域藏族非遗室内陈列馆。", "高原风雪天舒适室内备选。"),
+        ),
+        default_weather="晴",
+        default_temp_c=11,
+        default_humidity=46,
+        default_wind_dir="西南",
+        default_wind_power="3",
+    ),
+    CityCatalogItem(
+        province="内蒙古自治区",
+        city="呼伦贝尔市",
+        adcode="150700",
+        aliases=("呼伦贝尔", "呼伦贝尔市", "海拉尔"),
+        lng=119.765739,
+        lat=49.215333,
+        intro="风吹草低见牛羊的辽阔北疆，莫日格勒河九曲回肠、白桦林与俄式木刻楞童话村落。",
+        best_seasons=("summer", "autumn"),
+        recommended_days=5,
+        tags=("scenery", "relax", "food"),
+        foods=("手把肉", "布里亚特包子", "俄式列巴", "烤羊排", "咸奶茶"),
+        spots=(
+            SpotInfo("莫日格勒河草原", "scenery", False, 3.5, "天下第一曲水蜿蜒流淌在无垠绿毯之上。", "6-8 月草最绿，9 月中旬秋草金黄如油画。"),
+            SpotInfo("额尔古纳湿地与白桦林", "scenery", False, 3.5, "亚洲第一湿地全景与童话驯鹿林间漫步。", "晴天下午顺光拍湿地色彩最饱满。"),
+            SpotInfo("恩和俄罗斯民族乡", "relax", False, 2.5, "住进木刻楞小屋品尝现烤蓝莓列巴与日落牧归。", "早晚温差大，夏季也建议带长袖外套。"),
+            SpotInfo("呼伦贝尔历史博物馆", "culture", True, 2.0, "北方游牧民族千年史诗的室内文化殿堂。", "雨天或行程起止点极佳室内打卡地。"),
+        ),
+        default_weather="晴",
+        default_temp_c=15,
+        default_humidity=48,
+        default_wind_dir="西北",
+        default_wind_power="4",
+    ),
+)
+
+_ALIAS_INDEX: dict[str, CityCatalogItem] = {}
+for _item in CITY_CATALOG:
+    _ALIAS_INDEX[_item.city] = _item
+    for _alias in _item.aliases:
+        _ALIAS_INDEX[_alias] = _item
+
+# 按别名长度降序排列，避免短词误匹配
+_SORTED_ALIASES: tuple[tuple[str, CityCatalogItem], ...] = tuple(
+    sorted(_ALIAS_INDEX.items(), key=lambda pair: len(pair[0]), reverse=True)
+)
+
+
+def find_city_in_catalog(name: str | None) -> CityCatalogItem | None:
+    """按城市全称或简称精确查找内置探索城市画像。"""
+    if not name:
+        return None
+    cleaned = name.strip()
+    if not cleaned:
+        return None
+    if cleaned in _ALIAS_INDEX:
+        return _ALIAS_INDEX[cleaned]
+    if not cleaned.endswith("市") and f"{cleaned}市" in _ALIAS_INDEX:
+        return _ALIAS_INDEX[f"{cleaned}市"]
+    return None
+
+
+def match_city_in_text(text: str) -> CityCatalogItem | None:
+    """从自然语言文本（如语音口述稿）中提取最匹配的国内城市。"""
+    if not text:
+        return None
+    for alias, item in _SORTED_ALIASES:
+        if alias in text:
+            return item
+    return None
+
+
+def find_nearest_catalog_city(lng: float, lat: float) -> tuple[CityCatalogItem, float]:
+    """根据经纬度返回最近的内置城市及球面直线距离（公里）。"""
+    import math
+
+    def _haversine_km(lng1: float, lat1: float, lng2: float, lat2: float) -> float:
+        r = 6371.0
+        dlat = math.radians(lat2 - lat1)
+        dlng = math.radians(lng2 - lng1)
+        a = (
+            math.sin(dlat / 2) ** 2
+            + math.cos(math.radians(lat1))
+            * math.cos(math.radians(lat2))
+            * math.sin(dlng / 2) ** 2
+        )
+        return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+    best_item = CITY_CATALOG[0]
+    best_dist = _haversine_km(lng, lat, best_item.lng, best_item.lat)
+    for item in CITY_CATALOG[1:]:
+        d = _haversine_km(lng, lat, item.lng, item.lat)
+        if d < best_dist:
+            best_dist = d
+            best_item = item
+    return best_item, round(best_dist, 1)
+
+
+def calc_city_distance_km(lng1: float, lat1: float, lng2: float, lat2: float) -> float:
+    """计算两点间球面直线距离（公里）。"""
+    import math
+
+    r = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlng = math.radians(lng2 - lng1)
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat1))
+        * math.cos(math.radians(lat2))
+        * math.sin(dlng / 2) ** 2
+    )
+    return round(2 * r * math.asin(min(1.0, math.sqrt(a))), 1)
+
+
+def list_catalog_cities() -> tuple[CityCatalogItem, ...]:
+    """返回全部内置国内探索城市列表。"""
+    return CITY_CATALOG

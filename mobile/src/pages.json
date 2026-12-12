@@ -1,0 +1,141 @@
+{
+  "pages": [
+    {
+      "path": "pages/home/index",
+      "style": {
+        "navigationBarTitleText": "出发鸭",
+        "navigationStyle": "custom",
+        "navigationBarTextStyle": "white",
+        "backgroundColor": "#050B16",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/explore/index",
+      "style": {
+        "navigationBarTitleText": "城市探索与天气推荐",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/footprint/index",
+      "style": {
+        "navigationBarTitleText": "旅途记忆馆",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/profile/index",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/auth/index",
+      "style": {
+        "navigationBarTitleText": "登录 / 注册",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/photo-wall/index",
+      "style": {
+        "navigationBarTitleText": "城市旅行照片墙",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/guides/index",
+      "style": {
+        "navigationBarTitleText": "旅游攻略与语音写攻略",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/guide-detail/index",
+      "style": {
+        "navigationBarTitleText": "攻略详情"
+      }
+    },
+    {
+      "path": "pages/explore-detail/index",
+      "style": {
+        "navigationBarTitleText": "城市探索详情"
+      }
+    },
+    {
+      "path": "pages/quick-record/index",
+      "style": {
+        "navigationBarTitleText": "旅途感想录",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/trip-form/index",
+      "style": {
+        "navigationBarTitleText": "创建旅程"
+      }
+    },
+    {
+      "path": "pages/import-preview/index",
+      "style": {
+        "navigationBarTitleText": "EXIF 批量智能导图"
+      }
+    },
+    {
+      "path": "pages/trip-detail/index",
+      "style": {
+        "navigationBarTitleText": "旅程时间轴"
+      }
+    },
+    {
+      "path": "pages/photo-detail/index",
+      "style": {
+        "navigationBarTitleText": "照片详情",
+        "navigationBarBackgroundColor": "#060E1D",
+        "navigationBarTextStyle": "white"
+      }
+    }
+  ],
+  "tabBar": {
+    "color": "#64748B",
+    "selectedColor": "#22D3EE",
+    "borderStyle": "black",
+    "backgroundColor": "#07101E",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "iconPath": "static/tabbar/trip.png",
+        "selectedIconPath": "static/tabbar/trip-active.png",
+        "text": "星图"
+      },
+      {
+        "pagePath": "pages/explore/index",
+        "iconPath": "static/tabbar/explore.png",
+        "selectedIconPath": "static/tabbar/explore-active.png",
+        "text": "发现"
+      },
+      {
+        "pagePath": "pages/footprint/index",
+        "iconPath": "static/tabbar/footprint.png",
+        "selectedIconPath": "static/tabbar/footprint-active.png",
+        "text": "记忆"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "iconPath": "static/tabbar/profile.png",
+        "selectedIconPath": "static/tabbar/profile-active.png",
+        "text": "我的"
+      }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "出发鸭",
+    "navigationBarBackgroundColor": "#060E1D",
+    "backgroundColor": "#040A14",
+    "backgroundColorTop": "#040A14",
+    "backgroundColorBottom": "#040A14"
+  }
+}
