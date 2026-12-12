@@ -76,9 +76,14 @@ jobs:
 
       - name: Build mobile H5 assets
         working-directory: mobile
+        shell: bash
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
-        run: npm run build:h5
+          CUSTOM_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
+        run: |
+          if [ -n "$CUSTOM_API_BASE_URL" ]; then
+            export VITE_API_BASE_URL="$CUSTOM_API_BASE_URL"
+          fi
+          npm run build:h5
 
       - name: Sync Capacitor Android project
         working-directory: mobile
@@ -157,5 +162,6 @@ jobs:
             1. 点击下方 Assets 中的 `${{ steps.meta.outputs.apk_name }}` 直接下载安装。
             2. Android 手机首次安装如提示“允许安装未知来源应用”，授权后即可完成安装。
 
-            ### 后端服务地址配置说明
-            - 安装后可在 **登录页底部** 或 **「我的」→「⚙ 系统与同步设置」** 中点击展开「后端服务地址设置」，随时填写公网或局域网 FastAPI 后端地址（如 `http://192.168.x.x:8000` 或 `https://api.your-domain.com`），点击「保存并测试连通」即可立即生效。
+            ### 使用说明
+            - 安装包已内置云端后端地址，**下载安装后打开即可直接注册登录使用，无需手动配置**。
+            - 如后续更换服务器地址，可在「我的」→「⚙ 系统与同步设置」中按需修改。

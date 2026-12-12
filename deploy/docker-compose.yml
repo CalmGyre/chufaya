@@ -85,7 +85,7 @@ services:
       retries: 5
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:latest
     container_name: chufaya-prod-minio
     restart: unless-stopped
     environment:

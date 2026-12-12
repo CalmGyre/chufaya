@@ -35,6 +35,7 @@ pnpm-debug.log*
 !.env.example
 !**/.env.example
 !mobile/.env.development
+!mobile/.env.production
 *.pem
 *.key
 *.crt
