@@ -103,8 +103,38 @@
 
       <view class="auth-tip">
         <text class="auth-tip__text">
-          支持本地 FastAPI 后端账号鉴权（JWT 双 Token 自动续期）
+          支持本地 / 局域网 / 公网 FastAPI 后端账号鉴权（JWT 双 Token 自动续期）
         </text>
+      </view>
+    </view>
+
+    <!-- 后端服务地址自定义配置（便于安装 APK 后切换局域网或公网服务器） -->
+    <view class="cfy-card server-card">
+      <view class="server-head" @tap="showServerConfig = !showServerConfig">
+        <text class="server-head__title">⚙ 后端服务地址设置</text>
+        <text class="server-head__toggle">{{ showServerConfig ? '收起 ▴' : '展开配置 ▾' }}</text>
+      </view>
+      <text class="server-current">当前生效：{{ activeApiBaseUrl }}</text>
+
+      <view v-if="showServerConfig" class="server-body">
+        <input
+          v-model="serverOriginInput"
+          class="cfy-input"
+          placeholder="例如 http://192.168.1.10:8000 或 https://api.example.com"
+        />
+        <text v-if="serverStatusMsg" class="server-status" :class="{ ok: serverStatusOk }">
+          {{ serverStatusMsg }}
+        </text>
+        <view class="server-actions">
+          <button
+            class="server-btn server-btn--primary"
+            :disabled="testingServer"
+            @tap="saveAndTestServer"
+          >
+            {{ testingServer ? '检测中...' : '保存并测试连通' }}
+          </button>
+          <button class="server-btn server-btn--ghost" @tap="resetServerOrigin">恢复默认</button>
+        </view>
       </view>
     </view>
   </view>
@@ -112,10 +142,15 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { loginByPassword, registerByPassword } from '@/api'
+import { fetchBackendHealth, loginByPassword, registerByPassword } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { extractErrorMessage } from '@/utils/constants'
 import { ROUTES, switchTab } from '@/utils/router'
+import {
+  getApiBaseUrl,
+  getCustomServerOrigin,
+  setCustomServerOrigin,
+} from '@/utils/serverConfig'
 
 const authStore = useAuthStore()
 
@@ -128,6 +163,13 @@ const showPassword = ref(false)
 const agreed = ref(true)
 const submitting = ref(false)
 const errorMsg = ref('')
+
+const showServerConfig = ref(false)
+const serverOriginInput = ref(getCustomServerOrigin())
+const activeApiBaseUrl = ref(getApiBaseUrl())
+const testingServer = ref(false)
+const serverStatusMsg = ref('')
+const serverStatusOk = ref(false)
 
 const ACCOUNT_REGEX = /^[A-Za-z0-9_]{4,32}$/
 
@@ -212,6 +254,46 @@ async function handleSubmit(): Promise<void> {
 
 function goHome(): void {
   switchTab(ROUTES.HOME)
+}
+
+async function saveAndTestServer(): Promise<void> {
+  if (testingServer.value) return
+  serverStatusMsg.value = ''
+  serverStatusOk.value = false
+
+  try {
+    const saved = setCustomServerOrigin(serverOriginInput.value)
+    serverOriginInput.value = saved
+    activeApiBaseUrl.value = getApiBaseUrl()
+  } catch (err) {
+    serverStatusMsg.value = err instanceof Error ? err.message : '服务地址格式有误'
+    return
+  }
+
+  testingServer.value = true
+  try {
+    const res = await fetchBackendHealth()
+    serverStatusOk.value = res.status === 'ok'
+    serverStatusMsg.value =
+      res.status === 'ok'
+        ? `已保存并连通服务（v${res.version}）`
+        : `已保存，服务部分降级（v${res.version}）`
+    uni.showToast({ title: '服务地址已保存', icon: 'success' })
+  } catch (err) {
+    serverStatusOk.value = false
+    serverStatusMsg.value = `已保存地址，但暂未连上：${extractErrorMessage(err, '请确认后端已启动且网络互通')}`
+  } finally {
+    testingServer.value = false
+  }
+}
+
+function resetServerOrigin(): void {
+  setCustomServerOrigin('')
+  serverOriginInput.value = ''
+  activeApiBaseUrl.value = getApiBaseUrl()
+  serverStatusOk.value = true
+  serverStatusMsg.value = '已恢复为默认后端地址'
+  uni.showToast({ title: '已恢复默认地址', icon: 'none' })
 }
 </script>
 
@@ -420,5 +502,84 @@ function goHome(): void {
 .auth-tip__text {
   font-size: 22rpx;
   color: $cfy-text-muted;
+}
+
+.server-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 26rpx 30rpx;
+}
+
+.server-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.server-head__title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: $cfy-text-primary;
+}
+
+.server-head__toggle {
+  font-size: 23rpx;
+  color: $cfy-primary;
+  font-weight: 600;
+}
+
+.server-current {
+  font-size: 22rpx;
+  color: $cfy-text-secondary;
+  word-break: break-all;
+}
+
+.server-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  margin-top: 4rpx;
+}
+
+.server-status {
+  font-size: 22rpx;
+  color: #FCA5A5;
+  line-height: 1.45;
+
+  &.ok {
+    color: #6EE7B7;
+  }
+}
+
+.server-actions {
+  display: flex;
+  gap: 14rpx;
+}
+
+.server-btn {
+  flex: 1;
+  height: 72rpx;
+  line-height: 72rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  border-radius: $cfy-radius-pill;
+  margin: 0;
+  padding: 0 20rpx;
+
+  &::after {
+    border: none;
+  }
+}
+
+.server-btn--primary {
+  background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
+  color: #FFFFFF;
+}
+
+.server-btn--ghost {
+  background: rgba(15, 29, 49, 0.72);
+  border: 1rpx solid rgba(56, 189, 248, 0.28);
+  color: $cfy-text-secondary;
 }
 </style>

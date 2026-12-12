@@ -115,6 +115,21 @@
           </view>
 
           <template v-if="showSystemDiag">
+            <view class="menu-row server-edit-block">
+              <view class="server-edit-head">
+                <text class="menu-label">后端服务地址</text>
+                <text class="server-reset-link" @tap="resetServerUrl">恢复默认</text>
+              </view>
+              <text class="server-url-preview">{{ activeApiBaseUrl }}</text>
+              <view class="server-edit-row">
+                <input
+                  v-model="serverOriginInput"
+                  class="cfy-input server-edit-input"
+                  placeholder="http://192.168.x.x:8000"
+                />
+                <text class="server-save-pill" @tap="saveServerUrl">保存</text>
+              </view>
+            </view>
             <view class="menu-row">
               <text class="menu-label">上传队列状态</text>
               <text class="menu-val">
@@ -189,6 +204,12 @@ import { useThemeStore } from '@/stores/theme'
 import { useUploadQueueStore } from '@/stores/uploadQueue'
 import { extractErrorMessage, isAuthError } from '@/utils/constants'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
+import {
+  getApiBaseUrl,
+  getCustomServerOrigin,
+  SERVER_ORIGIN_STORAGE_KEY,
+  setCustomServerOrigin,
+} from '@/utils/serverConfig'
 
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
@@ -203,6 +224,8 @@ const showSystemDiag = ref(false)
 const showPosterModal = ref(false)
 const health = ref<HealthData | null>(null)
 const healthErr = ref('')
+const serverOriginInput = ref(getCustomServerOrigin())
+const activeApiBaseUrl = ref(getApiBaseUrl())
 
 const achievements = ref<TravelAchievementItem[]>([])
 const travelerRank = ref('')
@@ -335,7 +358,13 @@ function showBadgeInfo(item: TravelAchievementItem): void {
 }
 
 function clearCache(): void {
-  const protectedKeys = new Set<string>([ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_INFO_KEY, 'chufaya_theme_mode'])
+  const protectedKeys = new Set<string>([
+    ACCESS_TOKEN_KEY,
+    REFRESH_TOKEN_KEY,
+    USER_INFO_KEY,
+    'chufaya_theme_mode',
+    SERVER_ORIGIN_STORAGE_KEY,
+  ])
   try {
     uploadQueueStore.reset()
     const info = uni.getStorageInfoSync()
@@ -386,7 +415,32 @@ function goTab(
   switchTab(path)
 }
 
+function saveServerUrl(): void {
+  try {
+    const saved = setCustomServerOrigin(serverOriginInput.value)
+    serverOriginInput.value = saved
+    activeApiBaseUrl.value = getApiBaseUrl()
+    uni.showToast({ title: '服务地址已更新', icon: 'success' })
+    void checkBackend()
+  } catch (err) {
+    uni.showToast({
+      title: err instanceof Error ? err.message : '服务地址格式有误',
+      icon: 'none',
+    })
+  }
+}
+
+function resetServerUrl(): void {
+  setCustomServerOrigin('')
+  serverOriginInput.value = ''
+  activeApiBaseUrl.value = getApiBaseUrl()
+  uni.showToast({ title: '已恢复默认地址', icon: 'none' })
+  void checkBackend()
+}
+
 onShow(() => {
+  serverOriginInput.value = getCustomServerOrigin()
+  activeApiBaseUrl.value = getApiBaseUrl()
   void loadProfileStats()
 })
 
@@ -595,5 +649,49 @@ onPullDownRefresh(async () => {
 
 .logout-btn {
   margin-top: 8rpx;
+}
+
+.server-edit-block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10rpx;
+}
+
+.server-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.server-reset-link {
+  font-size: 22rpx;
+  color: $cfy-primary;
+  font-weight: 600;
+}
+
+.server-url-preview {
+  font-size: 21rpx;
+  color: $cfy-text-secondary;
+  word-break: break-all;
+}
+
+.server-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.server-edit-input {
+  flex: 1;
+}
+
+.server-save-pill {
+  padding: 14rpx 26rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
+  color: #FFFFFF;
+  font-size: 23rpx;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 </style>

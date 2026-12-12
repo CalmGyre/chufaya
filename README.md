@@ -2,6 +2,13 @@
 
 面向旅游爱好者与生活记录者的个人旅行照片整理与回忆留存应用。项目遵循 [docs/PRD.md](./docs/PRD.md)、[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) 与 [docs/API.md](./docs/API.md) 采用 Monorepo 单仓模式组织。
 
+## 📱 下载 Android APK
+
+可直接前往本仓库的 **[GitHub Releases 页面](https://github.com/CalmGyre/chufaya/releases/latest)** 下载最新版本的 `chufaya-*.apk` 安装包（由 GitHub Actions 自动打包发布）。
+
+- **切换后端地址**：安装打开后，可在 **登录页底部** 或 **「我的」→「⚙ 系统与同步设置」** 中自定义局域网或公网 FastAPI 后端地址（如 `http://192.168.x.x:8000` 或 `https://api.example.com`），保存后即刻生效。
+- **发布新版本 APK**：推送版本标签（例如 `git tag v1.0.1 && git push origin v1.0.1`），或在 GitHub 仓库 **Actions → Build and Release Android APK** 中手动点击 `Run workflow` 即可自动构建并更新 Release。
+
 ## 目录结构
 
 ```text

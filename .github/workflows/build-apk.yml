@@ -1,0 +1,154 @@
+name: Build and Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '发布到 GitHub Releases 的版本号（如 v1.0.0）'
+        required: false
+        default: 'v1.0.0'
+        type: string
+      api_base_url:
+        description: '可选：打包时内置的后端 API 地址（如 https://api.example.com/api/v1，留空则使用默认并在 App 内可改）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Android APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            RELEASE_TAG="${{ github.ref_name }}"
+          else
+            RELEASE_TAG="${{ inputs.release_tag }}"
+            if [ -z "$RELEASE_TAG" ]; then
+              RELEASE_TAG="v1.0.0"
+            fi
+          fi
+          VERSION_NAME="${RELEASE_TAG#v}"
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          APK_NAME="chufaya-${RELEASE_TAG}.apk"
+
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'mobile/package-lock.json'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Type-check mobile app
+        working-directory: mobile
+        run: npm run type-check
+
+      - name: Build mobile H5 assets
+        working-directory: mobile
+        env:
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
+        run: npm run build:h5
+
+      - name: Sync Capacitor Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Decode optional Android release keystore
+        id: keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/chufaya-release.keystore"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Android APK
+        working-directory: mobile/android
+        env:
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare release APK & checksum
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          APK_SRC="mobile/android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "Error: APK not found at $APK_SRC"
+            ls -la mobile/android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          cp "$APK_SRC" "release-assets/${{ steps.meta.outputs.apk_name }}"
+          (cd release-assets && sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256")
+          ls -lh release-assets/
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chufaya-android-${{ steps.meta.outputs.release_tag }}
+          path: |
+            release-assets/${{ steps.meta.outputs.apk_name }}
+            release-assets/${{ steps.meta.outputs.apk_name }}.sha256
+          retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: 出发鸭 Android ${{ steps.meta.outputs.release_tag }}
+          make_latest: true
+          files: |
+            release-assets/${{ steps.meta.outputs.apk_name }}
+            release-assets/${{ steps.meta.outputs.apk_name }}.sha256
+          body: |
+            ## 出发鸭 Android 客户端 ${{ steps.meta.outputs.release_tag }}
+
+            ### 下载与安装
+            1. 点击下方 Assets 中的 `${{ steps.meta.outputs.apk_name }}` 直接下载安装。
+            2. Android 手机首次安装如提示“允许安装未知来源应用”，授权后即可完成安装。
+
+            ### 后端服务地址配置说明
+            - 安装后可在 **登录页底部** 或 **「我的」→「⚙ 系统与同步设置」** 中点击展开「后端服务地址设置」，随时填写公网或局域网 FastAPI 后端地址（如 `http://192.168.x.x:8000` 或 `https://api.your-domain.com`），点击「保存并测试连通」即可立即生效。

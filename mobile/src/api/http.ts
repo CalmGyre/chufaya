@@ -11,6 +11,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { useNetworkStore } from '@/stores/network'
 import { ROUTES } from '@/utils/router'
+import { resolveApiUrl } from '@/utils/serverConfig'
 import { type ApiResponse, ErrorCode } from './types'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
@@ -57,8 +58,6 @@ export class ApiRequestError extends Error {
   }
 }
 
-const DEFAULT_API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://127.0.0.1:8000/api/v1'
 const DEFAULT_TIMEOUT = 20000
 
 let isRefreshing = false
@@ -89,13 +88,7 @@ function appendQueryParams(
 }
 
 function resolveUrl(url: string, params?: RequestConfig['params']): string {
-  const fullUrl =
-    /^https?:\/\//i.test(url) ||
-    url === '/health' ||
-    url.startsWith('/health?') ||
-    url.startsWith('/api/')
-      ? url
-      : `${DEFAULT_API_BASE_URL.replace(/\/$/, '')}/${url.replace(/^\//, '')}`
+  const fullUrl = resolveApiUrl(url)
   return appendQueryParams(fullUrl, params)
 }
 

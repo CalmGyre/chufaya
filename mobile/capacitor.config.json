@@ -1,0 +1,13 @@
+{
+  "appId": "com.chufaya.app",
+  "appName": "出发鸭",
+  "webDir": "dist/build/h5",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#040A14"
+  }
+}
