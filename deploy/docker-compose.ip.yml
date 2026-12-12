@@ -1,0 +1,126 @@
+# 「出发鸭」公网 IP 无域名一键部署编排（FastAPI + MySQL 8 + Redis 7 + MinIO + 自动建桶 + 自动建表）
+# 推荐使用配套脚本一键初始化并启动：
+#   bash deploy/init-ip.sh <你的服务器公网IP>
+# 或手动启动：
+#   docker compose --env-file deploy/.env.ip -f deploy/docker-compose.ip.yml up -d --build
+
+name: chufaya-ip
+
+services:
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: chufaya-ip-api
+    restart: unless-stopped
+    env_file:
+      - path: ../backend/.env
+        required: true
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      S3_ENDPOINT_URL: http://${PUBLIC_IP:?请配置 PUBLIC_IP}:${MINIO_API_PORT:-9000}
+      S3_PUBLIC_BASE_URL: http://${PUBLIC_IP:?请配置 PUBLIC_IP}:${MINIO_API_PORT:-9000}/${S3_BUCKET:-chufaya-media}
+    command:
+      - sh
+      - -c
+      - "/app/.venv/bin/alembic upgrade head && exec /app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: chufaya-ip-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请配置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-chufaya}
+      MYSQL_USER: ${MYSQL_USER:-chufaya}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请配置 MYSQL_PASSWORD}
+      TZ: UTC
+    volumes:
+      - ip_mysql_data:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/mysql/conf.d/chufaya.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  redis:
+    image: redis:7-alpine
+    container_name: chufaya-ip-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy noeviction
+      --requirepass ${REDIS_PASSWORD:?请配置 REDIS_PASSWORD}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?请配置 REDIS_PASSWORD}
+    volumes:
+      - ip_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: chufaya-ip-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?请配置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请配置 MINIO_ROOT_PASSWORD}
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - ip_minio_data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: chufaya-ip-minio-init
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?请配置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请配置 MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-chufaya-media}
+    entrypoint: >
+      /bin/sh -c '
+      echo "Waiting for MinIO..." &&
+      until mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+        sleep 2;
+      done &&
+      mc mb --ignore-existing "local/$S3_BUCKET" &&
+      mc anonymous set download "local/$S3_BUCKET" &&
+      echo "MinIO bucket $S3_BUCKET initialized with public-read access."
+      '
+    restart: "no"
+
+volumes:
+  ip_mysql_data:
+  ip_redis_data:
+  ip_minio_data:
