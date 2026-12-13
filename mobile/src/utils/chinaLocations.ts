@@ -291,6 +291,28 @@ export function getCitiesInProvince(province: string): ChinaCityShape[] {
   return CHINA_CITY_SHAPES.filter((c) => shortProvinceName(c.province) === provNorm)
 }
 
+/** 全国 34 省级行政区有序清单（用于二级联动省份选择器） */
+export const ALL_CHINA_PROVINCES: string[] = Array.from(
+  new Set(CHINA_CITY_SHAPES.map((c) => c.province)),
+)
+
+/** 按关键词在全国 370 个市级行政区中检索城市（支持省/市全称或简称） */
+export function searchChinaCities(keyword: string, limit = 12): ChinaCityShape[] {
+  const q = keyword.trim().toLowerCase()
+  if (!q) return []
+  const results: ChinaCityShape[] = []
+  for (const item of CHINA_CITY_SHAPES) {
+    const shortName = normalizeCityShortKey(item.name).toLowerCase()
+    const provLower = item.province.toLowerCase()
+    const nameLower = item.name.toLowerCase()
+    if (nameLower.includes(q) || shortName.includes(q) || provLower.includes(q)) {
+      results.push(item)
+      if (results.length >= limit) break
+    }
+  }
+  return results
+}
+
 /** 匹配已点亮城市对应的真实市级行政区划多边形（以「市」为最小点亮单位） */
 export function findCityShape(
   cityName: string,

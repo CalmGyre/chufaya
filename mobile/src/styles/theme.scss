@@ -11,8 +11,11 @@ page {
   --cfy-primary-soft: rgba(56, 189, 248, 0.14);
   --cfy-accent: #22D3EE;
   --cfy-accent-soft: rgba(34, 211, 238, 0.14);
+  --cfy-warm: #FBBF24;
+  --cfy-warm-soft: rgba(251, 191, 36, 0.14);
   --cfy-bg-page: #040A14;
   --cfy-bg-card: rgba(11, 22, 39, 0.88);
+  --cfy-bg-card-solid: #0B1627;
   --cfy-bg-muted: rgba(15, 29, 49, 0.78);
   --cfy-bg-input: rgba(3, 9, 20, 0.78);
   --cfy-border: rgba(56, 189, 248, 0.16);
@@ -21,8 +24,14 @@ page {
   --cfy-text-secondary: #94A3B8;
   --cfy-text-muted: #64748B;
   --cfy-success: #34D399;
+  --cfy-success-soft: rgba(16, 185, 129, 0.15);
   --cfy-warning: #FBBF24;
+  --cfy-warning-soft: rgba(245, 158, 11, 0.15);
   --cfy-danger: #F87171;
+  --cfy-danger-soft: rgba(239, 68, 68, 0.15);
+  --cfy-info: #38BDF8;
+  --cfy-info-soft: rgba(56, 189, 248, 0.15);
+  --cfy-shadow-card: 0 12rpx 32rpx rgba(2, 6, 23, 0.48), inset 0 1rpx 0 rgba(125, 211, 252, 0.1);
   --cfy-safe-top: env(safe-area-inset-top);
   --cfy-safe-bottom: env(safe-area-inset-bottom);
 
@@ -35,27 +44,36 @@ page {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ==================== 日光手账浅色模式（温暖柔光，适合长文阅读与看风景照） ==================== */
+/* ==================== 日光手账浅色模式（温暖柔光，高对比度易读） ==================== */
 :root[data-theme='light'],
 :root[data-theme='light'] page {
   --cfy-primary: #0284C7;
-  --cfy-primary-light: #0EA5E9;
-  --cfy-primary-dark: #0369A1;
-  --cfy-primary-soft: rgba(2, 132, 199, 0.1);
+  --cfy-primary-light: #0369A1;
+  --cfy-primary-dark: #075985;
+  --cfy-primary-soft: rgba(2, 132, 199, 0.11);
   --cfy-accent: #0D9488;
   --cfy-accent-soft: rgba(13, 148, 136, 0.12);
-  --cfy-bg-page: #F5F7FB;
-  --cfy-bg-card: rgba(255, 255, 255, 0.96);
-  --cfy-bg-muted: rgba(241, 245, 249, 0.92);
+  --cfy-warm: #D97706;
+  --cfy-warm-soft: rgba(217, 119, 6, 0.12);
+  --cfy-bg-page: #F4F7FB;
+  --cfy-bg-card: #FFFFFF;
+  --cfy-bg-card-solid: #FFFFFF;
+  --cfy-bg-muted: #EFF4FA;
   --cfy-bg-input: #F8FAFC;
-  --cfy-border: rgba(148, 163, 184, 0.28);
-  --cfy-border-subtle: rgba(148, 163, 184, 0.18);
+  --cfy-border: rgba(100, 116, 139, 0.24);
+  --cfy-border-subtle: rgba(148, 163, 184, 0.22);
   --cfy-text-primary: #0F172A;
-  --cfy-text-secondary: #475569;
+  --cfy-text-secondary: #334155;
   --cfy-text-muted: #64748B;
-  --cfy-success: #059669;
-  --cfy-warning: #D97706;
+  --cfy-success: #047857;
+  --cfy-success-soft: rgba(5, 150, 105, 0.12);
+  --cfy-warning: #B45309;
+  --cfy-warning-soft: rgba(217, 119, 6, 0.12);
   --cfy-danger: #DC2626;
+  --cfy-danger-soft: rgba(220, 38, 38, 0.1);
+  --cfy-info: #0284C7;
+  --cfy-info-soft: rgba(2, 132, 199, 0.11);
+  --cfy-shadow-card: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
 }
 
 /* #ifdef H5 */
@@ -69,8 +87,8 @@ page {
 }
 
 :root[data-theme='light'] uni-page-head .uni-page-head {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24) !important;
 }
 
 :root[data-theme='light'] uni-page-head .uni-page-head__title,
@@ -79,14 +97,130 @@ page {
 }
 
 :root[data-theme='light'] uni-tabbar .uni-tabbar {
-  background: rgba(255, 255, 255, 0.95) !important;
-  border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top: 1px solid rgba(148, 163, 184, 0.26) !important;
   box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
 }
 
 :root[data-theme='light'] .cfy-page {
-  background: #F5F7FB !important;
+  background: #F4F7FB !important;
   color: #0F172A;
+}
+
+:root[data-theme='light'] .cfy-card {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.26);
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
+}
+
+:root[data-theme='light'] .cfy-btn-secondary {
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369A1;
+  border-color: rgba(2, 132, 199, 0.32);
+}
+
+:root[data-theme='light'] .cfy-btn-ghost {
+  background: #F1F5F9;
+  color: #334155;
+  border-color: rgba(148, 163, 184, 0.38);
+}
+
+:root[data-theme='light'] .cfy-btn-danger {
+  background: rgba(220, 38, 38, 0.09);
+  color: #B91C1C;
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+:root[data-theme='light'] .cfy-tag {
+  background: rgba(2, 132, 199, 0.11);
+  border-color: rgba(2, 132, 199, 0.26);
+  color: #0369A1;
+}
+
+:root[data-theme='light'] .cfy-tag--accent {
+  background: rgba(13, 148, 136, 0.12);
+  border-color: rgba(13, 148, 136, 0.3);
+  color: #0F766E;
+}
+
+:root[data-theme='light'] .cfy-tag--success {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.28);
+  color: #047857;
+}
+
+:root[data-theme='light'] .cfy-tag--warning {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.3);
+  color: #B45309;
+}
+
+:root[data-theme='light'] .cfy-tag--danger {
+  background: rgba(220, 38, 38, 0.1);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: #B91C1C;
+}
+
+:root[data-theme='light'] .cfy-tag--muted {
+  background: #E2E8F0;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+
+:root[data-theme='light'] .cfy-chip {
+  background: #F1F5F9;
+  border-color: rgba(148, 163, 184, 0.36);
+  color: #334155;
+}
+
+:root[data-theme='light'] .cfy-chip.active {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.16) 0%, rgba(37, 99, 235, 0.18) 100%);
+  border-color: #0284C7;
+  color: #075985;
+  box-shadow: 0 4rpx 12rpx rgba(2, 132, 199, 0.15);
+}
+
+:root[data-theme='light'] .cfy-modal-sheet {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #0F172A;
+  box-shadow: 0 -12rpx 36rpx rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme='light'] .cfy-modal-sheet--sticky .cfy-modal-header {
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
+:root[data-theme='light'] .cfy-modal-footer {
+  background: #F8FAFC;
+  border-top-color: rgba(148, 163, 184, 0.24);
+}
+
+:root[data-theme='light'] .cfy-modal-close {
+  background: #E2E8F0;
+  color: #334155;
+}
+
+:root[data-theme='light'] .uni-modal {
+  background-color: #FFFFFF !important;
+  border: 1px solid rgba(148, 163, 184, 0.32) !important;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18) !important;
+}
+
+:root[data-theme='light'] .uni-modal__title {
+  color: #0F172A !important;
+}
+
+:root[data-theme='light'] .uni-modal__bd {
+  color: #334155 !important;
+}
+
+:root[data-theme='light'] .uni-modal__btn_default {
+  color: #475569 !important;
+}
+
+:root[data-theme='light'] .uni-modal__btn_primary {
+  color: #0284C7 !important;
 }
 /* #endif */
 
@@ -478,7 +612,34 @@ textarea::placeholder {
 
 .cfy-input {
   height: 84rpx;
+  min-height: 84rpx;
+  display: flex;
+  align-items: center;
 }
+
+/* 防止 Android WebView 下 uni-input 内部高度塌陷 */
+/* #ifdef H5 */
+uni-input.cfy-input,
+uni-input.dark-input {
+  display: flex;
+  align-items: center;
+  min-height: 82rpx;
+}
+
+uni-input.cfy-input .uni-input-wrapper,
+uni-input.dark-input .uni-input-wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+uni-input.cfy-input .uni-input-input,
+uni-input.dark-input .uni-input-input {
+  height: 100%;
+  line-height: normal;
+}
+/* #endif */
 
 .cfy-textarea {
   min-height: 168rpx;

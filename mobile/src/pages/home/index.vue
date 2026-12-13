@@ -2,9 +2,15 @@
   <view class="home-dark-page">
     <!-- 顶部品牌导航栏（移除开发态健康检查，保留旅人高频动作） -->
     <view class="top-header">
-      <view class="brand-left">
+      <view class="brand-left" @tap="goTab(ROUTES.PROFILE)">
         <view class="brand-avatar">
-          <text class="brand-avatar__text">🐥</text>
+          <image
+            v-if="authStore.isLoggedIn && authStore.userInfo?.avatar_url"
+            :src="authStore.userInfo.avatar_url"
+            mode="aspectFill"
+            class="brand-avatar__img"
+          />
+          <text v-else class="brand-avatar__text">🐥</text>
         </view>
         <view class="brand-info">
           <text class="brand-title">出发鸭</text>
@@ -323,6 +329,40 @@
         </view>
 
         <view class="cfy-modal-body">
+          <!-- 快速定位 + 搜索全国 370 城 -->
+          <view class="light-quick-tools">
+            <button
+              class="cfy-btn-secondary locate-city-btn"
+              :disabled="locatingCity"
+              @tap="locateCurrentCityForLight"
+            >
+              {{ locatingCity ? '正在定位...' : '📍 定位当前城市' }}
+            </button>
+            <input
+              v-model="citySearchKeyword"
+              class="dark-input city-search-input"
+              maxlength="30"
+              placeholder="🔍 搜索全国 370 城（如：大理、景德镇）"
+            />
+          </view>
+
+          <view v-if="matchedCitySearchResults.length > 0" class="form-field">
+            <text class="dark-field-label">搜索匹配结果（点击直选）</text>
+            <scroll-view scroll-x class="cfy-chip-scroll">
+              <view class="cfy-chip-row">
+                <view
+                  v-for="cityItem in matchedCitySearchResults"
+                  :key="`search-${cityItem.adcode}`"
+                  class="dark-chip"
+                  :class="{ active: lightForm.city === cityItem.name }"
+                  @tap="pickSearchedCity(cityItem)"
+                >
+                  <text>{{ normalizeCityShortKey(cityItem.name) }} · {{ cityItem.province }}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+
           <view class="form-field">
             <text class="dark-field-label">国内热门城市速选</text>
             <scroll-view scroll-x class="cfy-chip-scroll">
@@ -343,23 +383,35 @@
           <view class="two-col">
             <view class="form-field">
               <text class="dark-field-label">省份 *</text>
-              <input
-                v-model="lightForm.province"
-                class="dark-input"
-                maxlength="50"
-                placeholder="如：湖南省"
-                @input="handleManualLightInput"
-              />
+              <picker
+                mode="selector"
+                :range="ALL_CHINA_PROVINCES"
+                :value="selectedProvinceIndex"
+                @change="onLightProvinceChange"
+              >
+                <view class="dark-input selector-box">
+                  <text class="selector-text" :class="{ placeholder: !lightForm.province }">
+                    {{ lightForm.province || '点击选择省份' }}
+                  </text>
+                  <text class="selector-arrow">▾</text>
+                </view>
+              </picker>
             </view>
             <view class="form-field">
               <text class="dark-field-label">城市（市级）*</text>
-              <input
-                v-model="lightForm.city"
-                class="dark-input"
-                maxlength="50"
-                placeholder="如：长沙市"
-                @input="handleManualLightInput"
-              />
+              <picker
+                mode="selector"
+                :range="provinceCityPickerLabels"
+                :value="selectedCityIndex"
+                @change="onLightCityChange"
+              >
+                <view class="dark-input selector-box">
+                  <text class="selector-text" :class="{ placeholder: !lightForm.city }">
+                    {{ lightForm.city || '点击选择城市' }}
+                  </text>
+                  <text class="selector-arrow">▾</text>
+                </view>
+              </picker>
             </view>
           </view>
 
@@ -427,6 +479,7 @@ import { computed, reactive, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import {
   addWishlistCity,
+  batchRegeoPoints,
   fetchGlobalFootprints,
   fetchGuides,
   fetchPhotoWallCities,
@@ -447,9 +500,11 @@ import SmartPhoto from '@/components/SmartPhoto.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { ChinaCityShape } from '@/utils/chinaCityShapes'
 import {
+  ALL_CHINA_PROVINCES,
   getCitiesInProvince,
   normalizeCityShortKey,
   resolvePreciseCoord,
+  searchChinaCities,
 } from '@/utils/chinaLocations'
 import {
   extractErrorMessage,
@@ -498,6 +553,8 @@ const selectedUnlitTarget = ref<UnlitCityTarget | null>(null)
 
 const showLightModal = ref(false)
 const submittingLight = ref(false)
+const locatingCity = ref(false)
+const citySearchKeyword = ref('')
 const lightForm = reactive({
   province: '湖南省',
   city: '长沙市',
@@ -508,6 +565,18 @@ const lightForm = reactive({
 })
 
 const provinceCityOptions = computed(() => getCitiesInProvince(lightForm.province))
+const provinceCityPickerLabels = computed(() =>
+  provinceCityOptions.value.map((c) => c.name),
+)
+const selectedProvinceIndex = computed(() => {
+  const idx = ALL_CHINA_PROVINCES.indexOf(lightForm.province)
+  return idx >= 0 ? idx : 0
+})
+const selectedCityIndex = computed(() => {
+  const idx = provinceCityOptions.value.findIndex((c) => c.name === lightForm.city)
+  return idx >= 0 ? idx : 0
+})
+const matchedCitySearchResults = computed(() => searchChinaCities(citySearchKeyword.value, 10))
 const displayName = computed(() => authStore.userInfo?.nickname || authStore.userInfo?.account || '出发鸭旅人')
 
 const cityThoughts = computed(() =>
@@ -725,6 +794,7 @@ function openLightModal(): void {
     navigateTo(ROUTES.AUTH)
     return
   }
+  citySearchKeyword.value = ''
   lightForm.visited_date = getTodayDateString()
   showLightModal.value = true
 }
@@ -748,10 +818,90 @@ function pickProvinceCity(cityItem: ChinaCityShape): void {
   lightForm.lat = cityItem.lat
 }
 
-function handleManualLightInput(): void {
-  const resolved = resolvePreciseCoord(lightForm.province, lightForm.city)
-  lightForm.lng = resolved ? resolved.lng : null
-  lightForm.lat = resolved ? resolved.lat : null
+function pickSearchedCity(cityItem: ChinaCityShape): void {
+  pickProvinceCity(cityItem)
+  citySearchKeyword.value = ''
+}
+
+function onLightProvinceChange(event: { detail: { value: number | string } }): void {
+  const idx = Number(event.detail.value)
+  const province = ALL_CHINA_PROVINCES[idx]
+  if (!province) return
+  lightForm.province = province
+  const cities = getCitiesInProvince(province)
+  if (cities.length > 0) {
+    pickProvinceCity(cities[0])
+  } else {
+    lightForm.city = ''
+    lightForm.lng = null
+    lightForm.lat = null
+  }
+}
+
+function onLightCityChange(event: { detail: { value: number | string } }): void {
+  const idx = Number(event.detail.value)
+  const cityItem = provinceCityOptions.value[idx]
+  if (cityItem) {
+    pickProvinceCity(cityItem)
+  }
+}
+
+async function locateCurrentCityForLight(): Promise<void> {
+  if (locatingCity.value) return
+  locatingCity.value = true
+  try {
+    const coord = await new Promise<{ lng: number; lat: number; type: 'gcj02' | 'wgs84' }>(
+      (resolve, reject) => {
+        uni.getLocation({
+          type: 'gcj02',
+          success: (res) => resolve({ lng: res.longitude, lat: res.latitude, type: 'gcj02' }),
+          fail: () => {
+            if (typeof navigator !== 'undefined' && navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition(
+                (pos) =>
+                  resolve({
+                    lng: pos.coords.longitude,
+                    lat: pos.coords.latitude,
+                    type: 'wgs84',
+                  }),
+                (err) => reject(err),
+                { enableHighAccuracy: false, timeout: 8000 },
+              )
+            } else {
+              reject(new Error('无法获取当前位置，请检查定位权限'))
+            }
+          },
+        })
+      },
+    )
+
+    const regeo = await batchRegeoPoints([
+      {
+        client_id: 'light_gps',
+        lng: coord.lng,
+        lat: coord.lat,
+        coord_type: coord.type,
+      },
+    ])
+    const item = regeo.items?.[0]
+    if (!item || !item.city) {
+      throw new Error('未能识别当前所在城市，请手动选择')
+    }
+    lightForm.province = item.province || lightForm.province
+    lightForm.city = item.city
+    const resolved = resolvePreciseCoord(lightForm.province, lightForm.city)
+    lightForm.lng = resolved?.lng ?? item.lng
+    lightForm.lat = resolved?.lat ?? item.lat
+    lightForm.visited_date = getTodayDateString()
+    uni.showToast({ title: `已定位：${normalizeCityShortKey(item.city)}`, icon: 'success' })
+  } catch (err) {
+    uni.showToast({
+      title: extractErrorMessage(err, '定位失败，请检查定位权限或手动选城'),
+      icon: 'none',
+    })
+  } finally {
+    locatingCity.value = false
+  }
 }
 
 function onLightDateChange(event: { detail: { value: string } }): void {
@@ -838,8 +988,8 @@ onPullDownRefresh(async () => {
   max-width: 960rpx;
   margin: 0 auto;
   padding: calc(var(--status-bar-height, 0px) + 18rpx) 24rpx calc(144rpx + env(safe-area-inset-bottom));
-  background: radial-gradient(circle at 50% 0%, #0D1E38 0%, #050B16 42%, #030712 100%);
-  color: #E2E8F0;
+  background: var(--cfy-bg-page);
+  color: $cfy-text-primary;
   display: flex;
   flex-direction: column;
   gap: 22rpx;
@@ -868,6 +1018,14 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.brand-avatar__img {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .brand-avatar__text {
@@ -883,12 +1041,12 @@ onPullDownRefresh(async () => {
 .brand-title {
   font-size: 34rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .brand-subtitle {
   font-size: 21rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
 }
 
 .header-right {
@@ -906,9 +1064,9 @@ onPullDownRefresh(async () => {
 }
 
 .quick-pill {
-  background: rgba(6, 182, 212, 0.16);
-  border: 1rpx solid rgba(34, 211, 238, 0.42);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
+  color: $cfy-primary;
 }
 
 .login-pill {
@@ -919,7 +1077,7 @@ onPullDownRefresh(async () => {
 .wish-alert-banner {
   padding: 18rpx 22rpx;
   border-radius: 22rpx;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(180, 83, 9, 0.14) 100%);
+  background: $cfy-warm-soft;
   border: 1rpx solid rgba(251, 191, 36, 0.42);
   display: flex;
   align-items: center;
@@ -937,19 +1095,19 @@ onPullDownRefresh(async () => {
 .wish-alert__tag {
   font-size: 20rpx;
   font-weight: 800;
-  color: #FCD34D;
+  color: $cfy-warning;
 }
 
 .wish-alert__title {
   font-size: 24rpx;
-  color: #FEF3C7;
+  color: $cfy-text-primary;
   line-height: 1.45;
 }
 
 .wish-alert__go {
   font-size: 23rpx;
   font-weight: 800;
-  color: #FDE68A;
+  color: $cfy-warning;
   flex-shrink: 0;
 }
 
@@ -962,47 +1120,49 @@ onPullDownRefresh(async () => {
 .highlight-card {
   padding: 18rpx 12rpx;
   border-radius: 22rpx;
-  background: rgba(11, 22, 39, 0.88);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-card;
+  border: 1rpx solid $cfy-border;
+  box-shadow: $cfy-shadow-card;
   display: flex;
   flex-direction: column;
   gap: 4rpx;
 
   &--accent {
-    background: linear-gradient(145deg, rgba(14, 41, 70, 0.94) 0%, rgba(8, 22, 42, 0.94) 100%);
-    border-color: rgba(34, 211, 238, 0.36);
+    background: $cfy-primary-soft;
+    border-color: rgba(56, 189, 248, 0.42);
   }
 }
 
 .highlight-card__tag {
   font-size: 20rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
 }
 
 .highlight-card__num {
   font-size: 32rpx;
   font-weight: 800;
-  color: #67E8F9;
+  color: $cfy-primary;
   font-variant-numeric: tabular-nums;
 }
 
 .highlight-card__unit {
   font-size: 19rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   margin-left: 2rpx;
 }
 
 .highlight-card__sub {
   font-size: 19rpx;
-  color: #64748B;
+  color: $cfy-text-muted;
 }
 
 .auth-banner,
 .error-banner {
   padding: 20rpx 22rpx;
   border-radius: 24rpx;
-  background: rgba(14, 34, 59, 0.9);
-  border: 1rpx solid rgba(56, 189, 248, 0.28);
+  background: $cfy-bg-card;
+  border: 1rpx solid $cfy-border;
+  box-shadow: $cfy-shadow-card;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1019,20 +1179,20 @@ onPullDownRefresh(async () => {
 .auth-banner__title {
   font-size: 27rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .auth-banner__desc,
 .error-banner__text {
   font-size: 22rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
 }
 
 .auth-banner__btn,
 .error-banner__link {
   font-size: 24rpx;
   font-weight: 800;
-  color: #38BDF8;
+  color: $cfy-primary;
 }
 
 .error-banner__ops {
@@ -1043,8 +1203,9 @@ onPullDownRefresh(async () => {
 .pillar-panel {
   padding: 22rpx;
   border-radius: 28rpx;
-  background: rgba(11, 22, 39, 0.88);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-card;
+  border: 1rpx solid $cfy-border;
+  box-shadow: $cfy-shadow-card;
   display: flex;
   flex-direction: column;
   gap: 18rpx;
@@ -1056,7 +1217,7 @@ onPullDownRefresh(async () => {
   gap: 10rpx;
   padding: 6rpx;
   border-radius: 999rpx;
-  background: rgba(4, 10, 21, 0.85);
+  background: $cfy-bg-muted;
 }
 
 .pillar-tab {
@@ -1068,12 +1229,13 @@ onPullDownRefresh(async () => {
   gap: 6rpx;
   font-size: 23rpx;
   font-weight: 600;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.36) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.45);
-    color: #ECFEFF;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
@@ -1081,8 +1243,8 @@ onPullDownRefresh(async () => {
   font-size: 19rpx;
   padding: 2rpx 10rpx;
   border-radius: 999rpx;
-  background: rgba(56, 189, 248, 0.16);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  color: $cfy-primary;
 }
 
 .pillar-body {
@@ -1104,21 +1266,21 @@ onPullDownRefresh(async () => {
   display: block;
   font-size: 29rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .pillar-sub,
 .section-sub {
   display: block;
   font-size: 21rpx;
-  color: #64748B;
+  color: $cfy-text-muted;
 }
 
 .pillar-action,
 .section-more {
   font-size: 23rpx;
   font-weight: 700;
-  color: #38BDF8;
+  color: $cfy-primary;
 }
 
 .photo-city-grid {
@@ -1130,8 +1292,8 @@ onPullDownRefresh(async () => {
 .dark-subcard {
   padding: 16rpx;
   border-radius: 20rpx;
-  background: rgba(6, 14, 27, 0.78);
-  border: 1rpx solid rgba(56, 189, 248, 0.14);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border-subtle;
 }
 
 .photo-city-meta {
@@ -1144,12 +1306,12 @@ onPullDownRefresh(async () => {
 .photo-city-name {
   font-size: 25rpx;
   font-weight: 700;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .photo-city-count {
   font-size: 21rpx;
-  color: #67E8F9;
+  color: $cfy-primary;
 }
 
 .thoughts-list,
@@ -1174,37 +1336,37 @@ onPullDownRefresh(async () => {
   gap: 8rpx;
   font-size: 24rpx;
   font-weight: 700;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .mini-cyan-dot {
   width: 10rpx;
   height: 10rpx;
   border-radius: 999rpx;
-  background: #22D3EE;
+  background: $cfy-accent;
 }
 
 .thought-row__date {
   font-size: 20rpx;
-  color: #64748B;
+  color: $cfy-text-muted;
 }
 
 .thought-row__body {
   font-size: 24rpx;
-  color: #CBD5E1;
+  color: $cfy-text-secondary;
   line-height: 1.55;
 }
 
 .guide-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .guide-summary {
   display: block;
   font-size: 22rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   margin-bottom: 8rpx;
 }
 
@@ -1213,23 +1375,23 @@ onPullDownRefresh(async () => {
   align-items: center;
   gap: 8rpx;
   font-size: 21rpx;
-  color: #64748B;
+  color: $cfy-text-muted;
 }
 
 .guide-status {
   margin-left: auto;
-  color: #FBBF24;
+  color: $cfy-warning;
 
   &.published {
-    color: #34D399;
+    color: $cfy-success;
   }
 }
 
 .dark-empty {
   padding: 36rpx 20rpx;
   border-radius: 20rpx;
-  background: rgba(6, 14, 27, 0.72);
-  border: 1rpx dashed rgba(56, 189, 248, 0.24);
+  background: $cfy-bg-muted;
+  border: 1rpx dashed $cfy-border;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1239,12 +1401,12 @@ onPullDownRefresh(async () => {
 .dark-empty__title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #E2E8F0;
+  color: $cfy-text-primary;
 }
 
 .dark-empty__desc {
   font-size: 22rpx;
-  color: #38BDF8;
+  color: $cfy-primary;
 }
 
 .weather-section {
@@ -1267,16 +1429,16 @@ onPullDownRefresh(async () => {
   width: 300rpx;
   padding: 20rpx;
   border-radius: 24rpx;
-  background: rgba(11, 22, 39, 0.9);
-  border: 1rpx solid rgba(56, 189, 248, 0.18);
+  background: $cfy-bg-card;
+  border: 1rpx solid $cfy-border;
+  box-shadow: $cfy-shadow-card;
   display: inline-flex;
   flex-direction: column;
   gap: 10rpx;
   white-space: normal;
 
   &--wish {
-    border-color: rgba(251, 191, 36, 0.5);
-    background: linear-gradient(160deg, rgba(30, 26, 16, 0.92) 0%, rgba(11, 22, 39, 0.92) 100%);
+    border-color: rgba(251, 191, 36, 0.55);
   }
 }
 
@@ -1290,20 +1452,20 @@ onPullDownRefresh(async () => {
   display: block;
   font-size: 28rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .weather-province {
   display: block;
   font-size: 20rpx;
-  color: #64748B;
+  color: $cfy-text-muted;
 }
 
 .score-pill {
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: rgba(6, 182, 212, 0.2);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  color: $cfy-primary;
   font-size: 21rpx;
   font-weight: 800;
 }
@@ -1321,17 +1483,17 @@ onPullDownRefresh(async () => {
 .weather-temp {
   font-size: 34rpx;
   font-weight: 800;
-  color: #38BDF8;
+  color: $cfy-primary;
 }
 
 .weather-cond {
   font-size: 22rpx;
-  color: #CBD5E1;
+  color: $cfy-text-secondary;
 }
 
 .weather-reason {
   font-size: 21rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1348,18 +1510,18 @@ onPullDownRefresh(async () => {
 .cyber-tag {
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: rgba(148, 163, 184, 0.14);
-  color: #CBD5E1;
+  background: $cfy-bg-muted;
+  color: $cfy-text-secondary;
   font-size: 20rpx;
 
   &--cyan {
-    background: rgba(6, 182, 212, 0.18);
-    color: #67E8F9;
+    background: $cfy-primary-soft;
+    color: $cfy-primary;
   }
 
   &--wish {
-    background: rgba(251, 191, 36, 0.2);
-    color: #FDE68A;
+    background: $cfy-warm-soft;
+    color: $cfy-warning;
   }
 }
 
@@ -1371,13 +1533,26 @@ onPullDownRefresh(async () => {
 .dark-modal-title {
   font-size: 30rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
 }
 
 .dark-modal-close {
   font-size: 30rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   padding: 4rpx 10rpx;
+}
+
+.light-quick-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.locate-city-btn {
+  width: 100%;
+  height: 74rpx;
+  min-height: 74rpx;
+  font-size: 24rpx;
 }
 
 .form-field {
@@ -1388,7 +1563,7 @@ onPullDownRefresh(async () => {
 
 .dark-field-label {
   font-size: 23rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   font-weight: 600;
 }
 
@@ -1401,31 +1576,65 @@ onPullDownRefresh(async () => {
 .dark-chip {
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
-  background: rgba(15, 29, 49, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.2);
-  color: #CBD5E1;
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
+  color: $cfy-text-secondary;
   font-size: 22rpx;
   flex-shrink: 0;
 
   &.active {
-    background: rgba(6, 182, 212, 0.28);
-    border-color: #67E8F9;
-    color: #ECFEFF;
+    background: $cfy-primary-soft;
+    border-color: $cfy-primary;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
 .dark-input,
 .dark-textarea {
   width: 100%;
-  padding: 16rpx 18rpx;
   border-radius: 16rpx;
-  background: rgba(3, 9, 20, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.22);
-  color: #F8FAFC;
+  background: $cfy-bg-input;
+  border: 1.5rpx solid $cfy-border;
+  color: $cfy-text-primary;
   font-size: 25rpx;
+}
+
+.dark-input {
+  height: 82rpx;
+  min-height: 82rpx;
+  padding: 0 20rpx;
+  display: flex;
+  align-items: center;
+}
+
+.selector-box,
+.date-picker-val {
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.selector-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: $cfy-text-primary;
+
+  &.placeholder {
+    color: $cfy-text-muted;
+  }
+}
+
+.selector-arrow {
+  font-size: 22rpx;
+  color: $cfy-primary;
+  flex-shrink: 0;
 }
 
 .dark-textarea {
   min-height: 150rpx;
+  padding: 16rpx 18rpx;
+  line-height: 1.55;
 }
 </style>

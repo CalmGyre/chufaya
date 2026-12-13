@@ -28,3 +28,13 @@ export function logoutSession(refreshToken: string) {
     { skipRefresh: true, showErrorToast: false },
   )
 }
+
+export function fetchCurrentUser(options?: { showErrorToast?: boolean }) {
+  return http.get<UserInfo>('/users/me', undefined, {
+    showErrorToast: options?.showErrorToast ?? false,
+  })
+}
+
+export function updateUserProfile(payload: { nickname?: string; avatar_key?: string | null }) {
+  return http.patch<UserInfo>('/users/me', payload)
+}

@@ -8,7 +8,10 @@
           <text class="hub-title">旅途记忆馆</text>
           <text class="hub-sub">串联完整旅程时间轴、批量整理旅行大片与每一城的心迹</text>
         </view>
-        <button class="create-trip-btn" @tap="go(ROUTES.TRIP_FORM)">＋ 新建旅程</button>
+        <view class="hub-hero__actions">
+          <button class="pack-hero-btn" @tap="showPackingModal = true">🎒 行前清单</button>
+          <button class="create-trip-btn" @tap="go(ROUTES.TRIP_FORM)">＋ 新建旅程</button>
+        </view>
       </view>
 
       <!-- 4 大回忆工具快捷入口 -->
@@ -182,6 +185,9 @@
       @close-lit="selectedLitMarker = null"
       @note-updated="handleNoteUpdated"
     />
+
+    <!-- 离线行前打包清单 -->
+    <PackingChecklistModal :visible="showPackingModal" @close="showPackingModal = false" />
   </view>
 </template>
 
@@ -203,6 +209,7 @@ import {
   type TripSummaryItem,
 } from '@/api'
 import CityMemoryDrawer from '@/components/CityMemoryDrawer.vue'
+import PackingChecklistModal from '@/components/PackingChecklistModal.vue'
 import PageState, { type PageViewStatus } from '@/components/PageState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getBaseCityName, normalizeCityShortKey } from '@/utils/chinaLocations'
@@ -231,6 +238,7 @@ const provinces = ref<ProvinceFootprintGroup[]>([])
 const wishlist = ref<CityFootprintItem[]>([])
 const markers = ref<FootprintMarker[]>([])
 const selectedLitMarker = ref<FootprintMarker | null>(null)
+const showPackingModal = ref(false)
 
 async function loadMemoryHub(): Promise<void> {
   if (!authStore.isLoggedIn) {
@@ -448,6 +456,30 @@ onPullDownRefresh(async () => {
   margin-top: 4rpx;
 }
 
+.hub-hero__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.pack-hero-btn {
+  padding: 0 20rpx;
+  height: 58rpx;
+  line-height: 58rpx;
+  border-radius: 999rpx;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1rpx solid rgba(103, 232, 249, 0.4);
+  color: #E0F2FE;
+  font-size: 22rpx;
+  font-weight: 700;
+  margin: 0;
+
+  &::after {
+    border: none;
+  }
+}
+
 .create-trip-btn {
   padding: 0 22rpx;
   height: 66rpx;
@@ -501,8 +533,8 @@ onPullDownRefresh(async () => {
   gap: 8rpx;
   padding: 6rpx;
   border-radius: 999rpx;
-  background: rgba(4, 10, 21, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .hub-tab {
@@ -516,9 +548,10 @@ onPullDownRefresh(async () => {
   color: $cfy-text-secondary;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.36) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.45);
-    color: #ECFEFF;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
@@ -608,8 +641,9 @@ onPullDownRefresh(async () => {
   padding: 2rpx 12rpx;
   border-radius: 999rpx;
   font-size: 20rpx;
-  background: rgba(56, 189, 248, 0.14);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  color: $cfy-primary;
+  font-weight: 600;
 }
 
 .city-meta {

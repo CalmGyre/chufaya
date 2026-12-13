@@ -32,7 +32,7 @@
         </scroll-view>
       </view>
 
-      <!-- 推荐模式专属：行程跨度 + 实时/周末3天窗口 -->
+      <!-- 推荐模式专属：行程跨度 + 实时/周末3天窗口 + 旅行盲盒 -->
       <template v-if="mode === 'recommend'">
         <view class="window-scope-row">
           <view class="mini-seg">
@@ -42,6 +42,9 @@
             <text class="mini-seg__btn" :class="{ active: weatherWindow === 'weekend' }" @tap="selectWindow('weekend')">
               未来3天好天气
             </text>
+          </view>
+          <view class="blind-box-btn" @tap="openBlindBox">
+            <text>🎲 旅行盲盒</text>
           </view>
         </view>
 
@@ -87,6 +90,9 @@
             @confirm="triggerSearch"
           />
           <button class="cfy-btn-secondary search-btn" @tap="triggerSearch">筛选</button>
+          <view class="blind-box-btn" @tap="openBlindBox">
+            <text>🎲 盲盒</text>
+          </view>
         </view>
 
         <scroll-view scroll-x class="cfy-chip-scroll">
@@ -269,6 +275,57 @@
         </view>
       </view>
     </PageState>
+
+    <!-- 🎲 周末去哪儿旅行盲盒抽签弹窗 -->
+    <view v-if="showBlindBoxModal && blindBoxPick" class="cfy-modal-mask" @tap="closeBlindBox">
+      <view class="cfy-modal-sheet cfy-modal-sheet--sticky" @tap.stop>
+        <view class="cfy-modal-header">
+          <text class="cfy-modal-title">🎲 出发鸭旅行盲盒</text>
+          <text class="cfy-modal-close" @tap="closeBlindBox">✕</text>
+        </view>
+
+        <view class="cfy-modal-body">
+          <view class="blind-card">
+            <view class="blind-card__top">
+              <view>
+                <text class="blind-city">{{ normalizeCityShortKey(blindBoxPick.city) }}</text>
+                <text class="blind-prov">{{ blindBoxPick.province }} · {{ blindBoxPick.travelText || '国内宝藏目的地' }}</text>
+              </view>
+              <view v-if="blindBoxPick.score !== null" class="score-box">
+                <text class="score-num">{{ blindBoxPick.score }}</text>
+                <text class="score-label">推荐分</text>
+              </view>
+            </view>
+
+            <view v-if="blindBoxPick.weatherText" class="blind-weather">
+              <text class="blind-weather__text">{{ blindBoxPick.weatherText }}</text>
+            </view>
+
+            <text class="blind-reason">{{ blindBoxPick.reason }}</text>
+
+            <view class="blind-ops">
+              <button class="cfy-btn-secondary blind-op-btn" @tap="drawBlindBox">
+                🎲 再抽一次
+              </button>
+              <button
+                v-if="!blindBoxPick.isLit && !blindBoxPick.isWishlist"
+                class="cfy-btn-ghost blind-op-btn"
+                @tap="addBlindBoxWishlist"
+              >
+                ⭐ 加入想去
+              </button>
+            </view>
+          </view>
+        </view>
+
+        <view class="cfy-modal-footer">
+          <button class="cfy-btn-ghost cfy-modal-footer__cancel" @tap="closeBlindBox">关闭</button>
+          <button class="cfy-btn-primary cfy-modal-footer__confirm" @tap="goBlindBoxDetail">
+            查看城市攻略 ›
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -322,6 +379,22 @@ const onlyUnvisited = ref(false)
 
 const recommendedCities = ref<WeatherCityRecommendation[]>([])
 const catalogCities = ref<ExploreCityCard[]>([])
+
+interface BlindBoxPick {
+  province: string
+  city: string
+  lng: number
+  lat: number
+  score: number | null
+  weatherText: string
+  travelText: string
+  reason: string
+  isLit: boolean
+  isWishlist: boolean
+}
+
+const showBlindBoxModal = ref(false)
+const blindBoxPick = ref<BlindBoxPick | null>(null)
 
 async function loadExploreData(): Promise<void> {
   const token = reqSeq.next()
@@ -496,6 +569,83 @@ function resetFilters(): void {
   void loadExploreData()
 }
 
+function buildBlindBoxPool(): BlindBoxPick[] {
+  if (mode.value === 'recommend' && recommendedCities.value.length > 0) {
+    return recommendedCities.value.map((item) => ({
+      province: item.province,
+      city: item.city,
+      lng: item.center_lng,
+      lat: item.center_lat,
+      score: item.match_score,
+      weatherText: `${getWeatherEmoji(item.weather.weather_category)} ${item.weather.temperature_c}°C · ${item.weather.weather}`,
+      travelText: item.travel_time_hint || '',
+      reason: item.recommend_reasons?.[0] || '天气舒适，适合背上包立刻出发！',
+      isLit: item.is_lit,
+      isWishlist: item.is_wishlist,
+    }))
+  }
+  return catalogCities.value.map((city) => ({
+    province: city.province,
+    city: city.city,
+    lng: city.center_lng,
+    lat: city.center_lat,
+    score: null,
+    weatherText: '',
+    travelText: city.travel_time_hint || '',
+    reason:
+      city.intro ||
+      (city.foods?.length ? `地道风味：${city.foods.slice(0, 3).join('、')}` : '小众宝藏目的地'),
+    isLit: city.is_lit,
+    isWishlist: city.is_wishlist,
+  }))
+}
+
+function drawBlindBox(): void {
+  const fullPool = buildBlindBoxPool()
+  if (fullPool.length === 0) {
+    uni.showToast({ title: '当前筛选下暂无城市可抽取', icon: 'none' })
+    return
+  }
+  const unlitPool = fullPool.filter((c) => !c.isLit)
+  const basePool = unlitPool.length > 0 ? unlitPool : fullPool
+  const prevCity = blindBoxPick.value?.city
+  const candidates =
+    prevCity && basePool.length > 1 ? basePool.filter((c) => c.city !== prevCity) : basePool
+  const picked = candidates[Math.floor(Math.random() * candidates.length)]
+  blindBoxPick.value = picked
+}
+
+function openBlindBox(): void {
+  drawBlindBox()
+  if (blindBoxPick.value) {
+    showBlindBoxModal.value = true
+  }
+}
+
+function closeBlindBox(): void {
+  showBlindBoxModal.value = false
+}
+
+async function addBlindBoxWishlist(): Promise<void> {
+  if (!blindBoxPick.value) return
+  await quickWishlist(
+    blindBoxPick.value.province,
+    blindBoxPick.value.city,
+    blindBoxPick.value.lng,
+    blindBoxPick.value.lat,
+  )
+  if (blindBoxPick.value) {
+    blindBoxPick.value.isWishlist = true
+  }
+}
+
+function goBlindBoxDetail(): void {
+  if (!blindBoxPick.value) return
+  const targetCity = blindBoxPick.value.city
+  showBlindBoxModal.value = false
+  openCityDetail(targetCity)
+}
+
 onShow(() => {
   void loadExploreData()
 })
@@ -524,8 +674,8 @@ onPullDownRefresh(async () => {
   grid-template-columns: repeat(2, 1fr);
   padding: 6rpx;
   border-radius: $cfy-radius-pill;
-  background: rgba(4, 10, 21, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .mode-tab {
@@ -539,9 +689,10 @@ onPullDownRefresh(async () => {
   color: $cfy-text-secondary;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.38) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.48);
-    color: #ECFEFF;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
@@ -568,8 +719,8 @@ onPullDownRefresh(async () => {
   display: inline-flex;
   padding: 4rpx;
   border-radius: 999rpx;
-  background: rgba(4, 10, 21, 0.8);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
   gap: 6rpx;
 }
 
@@ -581,8 +732,9 @@ onPullDownRefresh(async () => {
   font-weight: 600;
 
   &.active {
-    background: rgba(34, 211, 238, 0.24);
-    color: #ECFEFF;
+    background: $cfy-primary-soft;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
@@ -617,10 +769,10 @@ onPullDownRefresh(async () => {
 .guest-tip {
   padding: 12rpx 16rpx;
   border-radius: 14rpx;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1rpx solid rgba(56, 189, 248, 0.24);
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
   font-size: 22rpx;
-  color: #7DD3FC;
+  color: $cfy-primary;
 }
 
 .switch-pill {
@@ -680,8 +832,8 @@ onPullDownRefresh(async () => {
   width: 52rpx;
   height: 52rpx;
   border-radius: 16rpx;
-  background: rgba(15, 29, 49, 0.9);
-  color: #CBD5E1;
+  background: $cfy-bg-muted;
+  color: $cfy-text-secondary;
   font-size: 25rpx;
   font-weight: 800;
   display: flex;
@@ -711,8 +863,8 @@ onPullDownRefresh(async () => {
 .score-box {
   padding: 8rpx 18rpx;
   border-radius: 18rpx;
-  background: rgba(6, 182, 212, 0.16);
-  border: 1rpx solid rgba(34, 211, 238, 0.36);
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -721,12 +873,12 @@ onPullDownRefresh(async () => {
 .score-num {
   font-size: 30rpx;
   font-weight: 800;
-  color: #67E8F9;
+  color: $cfy-primary;
 }
 
 .score-label {
   font-size: 19rpx;
-  color: #7DD3FC;
+  color: $cfy-primary;
 }
 
 .weather-strip {
@@ -735,8 +887,8 @@ onPullDownRefresh(async () => {
   align-items: center;
   padding: 16rpx 20rpx;
   border-radius: 18rpx;
-  background: rgba(4, 10, 21, 0.68);
-  border: 1rpx solid rgba(56, 189, 248, 0.14);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border-subtle;
 }
 
 .weather-strip__left {
@@ -815,8 +967,8 @@ onPullDownRefresh(async () => {
 .wish-tag {
   padding: 6rpx 14rpx;
   border-radius: 999rpx;
-  background: rgba(251, 191, 36, 0.18);
-  color: #FDE68A;
+  background: $cfy-warm-soft;
+  color: $cfy-warning;
   font-size: 21rpx;
   font-weight: 700;
 }
@@ -824,7 +976,7 @@ onPullDownRefresh(async () => {
 .wish-action {
   font-size: 23rpx;
   font-weight: 700;
-  color: #FBBF24;
+  color: $cfy-warning;
 }
 
 .detail-link,
@@ -878,5 +1030,77 @@ onPullDownRefresh(async () => {
   display: flex;
   gap: 8rpx;
   flex-wrap: wrap;
+}
+
+.blind-box-btn {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
+  color: #FFFFFF;
+  font-size: 22rpx;
+  font-weight: 800;
+  flex-shrink: 0;
+  box-shadow: 0 6rpx 16rpx rgba(234, 88, 12, 0.28);
+}
+
+.blind-card {
+  padding: 24rpx;
+  border-radius: 24rpx;
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.blind-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.blind-city {
+  display: block;
+  font-size: 40rpx;
+  font-weight: 800;
+  color: $cfy-text-primary;
+}
+
+.blind-prov {
+  display: block;
+  font-size: 23rpx;
+  color: $cfy-text-secondary;
+  margin-top: 4rpx;
+}
+
+.blind-weather {
+  padding: 12rpx 16rpx;
+  border-radius: 14rpx;
+  background: $cfy-primary-soft;
+}
+
+.blind-weather__text {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: $cfy-primary;
+}
+
+.blind-reason {
+  font-size: 25rpx;
+  color: $cfy-text-primary;
+  line-height: 1.55;
+}
+
+.blind-ops {
+  display: flex;
+  gap: 12rpx;
+}
+
+.blind-op-btn {
+  flex: 1;
+  height: 76rpx;
+  min-height: 76rpx;
+  margin: 0;
 }
 </style>

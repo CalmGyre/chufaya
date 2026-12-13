@@ -144,6 +144,33 @@ class UserProfile(BaseModel):
     avatar_url: str | None = None
 
 
+class UpdateProfileRequest(BaseModel):
+    """个人资料更新请求体（PATCH /api/v1/users/me）。"""
+
+    nickname: str | None = Field(default=None, max_length=50, description="用户昵称")
+    avatar_key: str | None = Field(default=None, max_length=255, description="头像对象存储 Key")
+
+    @field_validator("nickname")
+    @classmethod
+    def validate_nickname(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise PydanticCustomError("nickname_blank", "昵称不能为空")
+        if len(stripped) > 50:
+            raise PydanticCustomError("nickname_too_long", "昵称长度不能超过 50 个字符")
+        return stripped
+
+    @field_validator("avatar_key")
+    @classmethod
+    def validate_avatar_key(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+
 class TokenPair(BaseModel):
     """双 Token 响应体（POST /api/v1/auth/refresh）。"""
 

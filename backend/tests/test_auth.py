@@ -729,3 +729,57 @@ def test_users_migration_upgrade_and_downgrade() -> None:
 
         assert "users" not in inspect(conn).get_table_names()
     sync_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_user_profile_get_and_patch_avatar_nickname(
+    client: AsyncClient,
+) -> None:
+    reg_resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "account": "avatar_traveler",
+            "password": "Password123!",
+            "nickname": "初始鸭鸭",
+        },
+    )
+    assert reg_resp.status_code == 201
+    session_data = reg_resp.json()["data"]
+    access_token = session_data["access_token"]
+    user_id = session_data["user"]["id"]
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    # 1. GET /users/me 初始头像为空
+    me_resp = await client.get("/api/v1/users/me", headers=headers)
+    assert me_resp.status_code == 200
+    me_data = me_resp.json()["data"]
+    assert me_data["nickname"] == "初始鸭鸭"
+    assert me_data["avatar_url"] is None
+
+    # 2. PATCH /users/me 更新昵称与个人头像 Key
+    avatar_key = f"u/{user_id}/avatar/test.jpg"
+    patch_resp = await client.patch(
+        "/api/v1/users/me",
+        headers=headers,
+        json={"nickname": "环球鸭侠", "avatar_key": avatar_key},
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()["data"]
+    assert patched["nickname"] == "环球鸭侠"
+    assert patched["avatar_url"] is not None
+    assert avatar_key in patched["avatar_url"]
+
+    # 3. 再次 GET /users/me 验证持久化
+    me_after = await client.get("/api/v1/users/me", headers=headers)
+    assert me_after.status_code == 200
+    assert me_after.json()["data"]["nickname"] == "环球鸭侠"
+    assert avatar_key in me_after.json()["data"]["avatar_url"]
+
+    # 4. 越权引用他人头像 Key 必须被拒绝（403）
+    forged_resp = await client.patch(
+        "/api/v1/users/me",
+        headers=headers,
+        json={"avatar_key": "u/99999/avatar/hack.jpg"},
+    )
+    assert forged_resp.status_code == 403
+    assert forged_resp.json()["code"] == int(ErrorCode.FORBIDDEN)

@@ -500,4 +500,57 @@
 
 ### 当前状态与下一步
 - **状态**：高德地图、和风天气、大模型（`qwen4-max`）与云端语音 ASR（`qwen3.8-omni-flash`）四大外部 API 已全部完成配置对齐、协议适配与后端服务层端到端实测验收，52 项后端自动化测试全部通过。
-- **下一步**：重启本地 FastAPI 后端服务以加载最新 `backend/.env` 配置，在 H5 / 移动端开展全套真实在线能力（实时天气、EXIF 逆地理定位、语音录音转写与 AI 攻略润色）的完整演示体验。
+- **下一步**：推进移动端 Android APK 打包发行、云服务器公网部署与真机全链路体验打磨。
+
+---
+
+## 第 18 轮交互（2026-12-12 23:33 ~ 2026-12-13 13:04）
+
+### 用户输入
+- **开源发版与面向他人可安装的工程化部署规划**：在完成本地联调后，项目主导者着眼于将「出发鸭」真正交付给朋友及外部用户安装体验，统筹推进三项上线关键环节：
+  1. **Android APK 自动化构建与 GitHub Releases 分发**：主导确立「接入 Capacitor 原生安卓工程 + GitHub Actions 云端自动打包并发布到 Releases」的持续交付方案，同时针对外网分发场景提出“朋友拿到 APK 打开即用、无需手动输入后端配置”的产品易用性准则；
+  2. **纯公网 IP 云服务器一键部署与排障验收**：提供阿里云轻量应用服务器（公网 IP `118.31.33.31`）作为生产载体，在独立部署过程中主动识别并反馈镜像源下架（`minio/minio:latest` `denied`）、断网恢复容器冲突及防火墙端口未放行等问题，并在公网验证通过后进一步推进云端数据库的安全可视化运维（SSH 隧道 + Navicat 直连验证注册用户入库）；
+  3. **持续迭代与数据安全意识**：明确关注版本更迭时服务端升级范围与线上数据持久化的隔离边界。
+
+### AI 响应与产出
+- **1. Capacitor Android 工程接入与 GitHub Actions 自动化发版**：
+  - 初始化 [mobile/capacitor.config.json](../mobile/capacitor.config.json) 与 `mobile/android/` 原生工程，补齐网络、定位、相机与相册权限及 HTTP 明文传输兼容（[AndroidManifest.xml](../mobile/android/app/src/main/AndroidManifest.xml)），在 [build.gradle](../mobile/android/app/build.gradle) 支持 CI 动态版本号与正式签名扩展；
+  - 新建 [.github/workflows/build-apk.yml](../.github/workflows/build-apk.yml)，打通 `v*` 标签触发与手动 `workflow_dispatch` 自动构建签名 APK 并附带 SHA256 校验文件发布至 GitHub Releases；
+  - 新增 [mobile/.env.production](../mobile/.env.production) 将生产服务端点 `http://118.31.33.31:8000` 内置进打包产物，同时保留「我的 → 系统与同步设置」动态切换入口（[serverConfig.ts](../mobile/src/utils/serverConfig.ts)）与后端 CORS 白名单放行（[config.py](../backend/app/core/config.py)），成功发布 **零配置直连版 `v1.0.1` APK**。
+- **2. 纯公网 IP 无域名一键部署与兼容镜像替换**：
+  - 新建 [deploy/docker-compose.ip.yml](../deploy/docker-compose.ip.yml) 与 [deploy/init-ip.sh](../deploy/init-ip.sh)，实现随机强密码/JWT 密钥自动生成、Alembic 自动迁移建表与 MinIO 公开读桶自动初始化；
+  - 针对 Docker Hub 官方 `minio/minio` 与 `minio/mc` 镜像停服下架问题，及时将全部 Compose 编排切换为持续维护的 `pgsty/minio:latest` 与 `pgsty/mc:latest` 兼容镜像；
+  - 协助完成阿里云轻量服务器防火墙 `8000`/`9000` 端口放行与公网全链路实测（`/health`、`CORS` 预检与 MinIO 均返回 `HTTP 200`），并为 `mysql` 服务补充仅监听 `127.0.0.1:3306` 的本机绑定以支撑 Navicat 通过 SSH 隧道安全直连云端数据库。
+
+### 当前状态与下一步
+- **状态**：后端服务已在 `118.31.33.31` 稳定上线，云端注册/数据落库及 `v1.0.1` APK 公开下载均已实测跑通。
+- **下一步**：开展真机下载安装 APK 后的首轮实地 UI 与功能验收。
+
+---
+
+## 第 19 轮交互（2026-12-13 22:34）
+
+### 用户输入
+- **真机 APK 实地走查与缺陷精准定位**：项目主导者亲自在手机端安装运行正式版 APK，通过真机截图定位出 3 项直接影响日常使用体验的关键问题与缺失能力：
+  1. **「点亮城市区域」弹窗中省份与城市输入框高度塌陷/重叠，无法正常点选**：实测截图显示输入区高度被压扁导致省市信息无法阅读与选择；
+  2. **个人头像上传能力缺失**：用户无法在端侧自行拍照或从相册上传专属头像，仅展示固定默认图标；
+  3. **切换「日光手账」浅色主题后文字对比度异常**：深色卡片与浅灰背景混叠，未解锁勋章及部分文本辨识度不足。
+- **产品价值共创与工程化闭环要求**：主导者进一步要求站在**「资深旅游爱好者」**视角审视真机使用体验，提出真正能打动旅人、提升高频实用性的改进建议并**同步落地实现**，同时完整沉淀至本交互记录文档。
+
+### AI 响应与产出
+- **1. 根因排查与三大真机问题彻底修复**：
+  - **省市选择器塌陷修复与选城体验重塑**：定位到 `.dark-input` 缺少显式高度与 Flex 对齐导致 Android WebView 下 `<uni-input>` 内部高度被压缩，并在 [theme.scss](../mobile/src/styles/theme.scss) 补充全局 `uni-input` 高度保护；同时在 [chinaLocations.ts](../mobile/src/utils/chinaLocations.ts) 导出全国 34 省有序列表与 370 城关键词检索引擎，将 [home/index.vue](../mobile/src/pages/home/index.vue) 的手输框升级为**「省-市二级联动选择器（`<picker>`） + 全国 370 城即时搜索 + 📍 一键 GPS 定位当前城市」**，彻底杜绝手机端输入叠压并大幅提升点亮效率；
+  - **端到端个人头像上传与昵称编辑闭环**：
+    - 后端在 [schemas/auth.py](../backend/app/schemas/auth.py) 与 [api/v1/users.py](../backend/app/api/v1/users.py) 落地 `GET /api/v1/users/me` 与 `PATCH /api/v1/users/me`（集成 `assert_user_owned_media_key` 防跨账号越权引用头像 Key），并在 [test_auth.py](../backend/tests/test_auth.py) 补充自动化单测；
+    - 移动端在 [api/auth.ts](../mobile/src/api/auth.ts)、[profile/index.vue](../mobile/src/pages/profile/index.vue) 与 [home/index.vue](../mobile/src/pages/home/index.vue) 打通「选图压缩（`640px`）→ 预签名直传 MinIO → 更新个人资料 → 首页/我的双端实时同步头像与昵称」；
+  - **「深空星图 / 日光手账」双主题全局对比度重构**：定位到 `uni.scss` 静态深色 Hex 变量未随 `data-theme="light"` 联动导致卡片与文字色值撕裂，遂将 [uni.scss](../mobile/src/uni.scss) 全部主题色迁移至 CSS Custom Properties（`var(--cfy-*)`），在 [theme.scss](../mobile/src/styles/theme.scss) 补全浅色模式下的卡片、胶囊标签、筛选条、弹窗与按钮规范，并消除 `home`、`explore`、`footprint`、`profile` 页面中的硬编码暗色与低透明度（移除勋章墙 `opacity: 0.55`），确保双主题下均清晰锐利。
+- **2. 旅游爱好者视角深度体验提案与同步实现**：
+  1. **📍 一键 GPS 定位点亮当前城**（已落地于「星图 → 点亮城市」弹窗）：旅人在机场、高铁站或景区打开 App 点一下即可通过 GPS + 高德逆地理自动识别当前省市并点亮，不再需要翻列表；
+  2. **🎲 周末去哪儿「旅行盲盒」抽签**（已落地于 [explore/index.vue](../mobile/src/pages/explore/index.vue)）：解决“有周末/假期却纠结去哪”的选择困难症，优先从符合当前天气与出行跨度的**未去过城市**中随机抽取目的地，支持再抽一次、一键加入心愿单与直达城市攻略；
+  3. **🎒 离线可用「出发鸭行前打包清单」**（新建 [PackingChecklistModal.vue](../mobile/src/components/PackingChecklistModal.vue)，并接入 [footprint/index.vue](../mobile/src/pages/footprint/index.vue) 记忆馆与 [profile/index.vue](../mobile/src/pages/profile/index.vue) 我的页面）：内置「通用必带 / 海边雨季 / 高原徒步 / 摄影出片」4 套场景模板与实时备齐进度条，纯本地持久化，在飞机/高铁无网环境下也能逐项核对不漏带。
+- **3. 全栈测试验证与 `v1.0.2` 发版**：
+  - 完成后端 `ruff` 静态检查与 `pytest` 全量测试、移动端 `vue-tsc` 与 `build:h5` 生产构建，提交代码并发布 `v1.0.2` Android APK。
+
+### 当前状态与下一步
+- **状态**：真机走查反馈的三项体验问题与三项旅人高频实用能力已全栈落地并通过自动化回归测试与发版验证。
+- **下一步**：在阿里云服务器拉取代码并执行 `up -d --build api` 更新后端用户资料接口，分发 `v1.0.2` APK 进行真机复测体验。

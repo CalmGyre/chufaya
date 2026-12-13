@@ -3,20 +3,36 @@
     <!-- 出发鸭 IP 旅人主卡 -->
     <view class="user-hero">
       <view class="user-row">
-        <view class="avatar-circle">
-          <text class="avatar-duck">🐥</text>
+        <view class="avatar-circle" @tap="handleAvatarTap">
+          <image
+            v-if="authStore.isLoggedIn && authStore.userInfo?.avatar_url"
+            :src="authStore.userInfo.avatar_url"
+            mode="aspectFill"
+            class="avatar-img"
+          />
+          <text v-else class="avatar-duck">🐥</text>
+          <view v-if="authStore.isLoggedIn" class="avatar-badge">
+            <text class="avatar-badge__text">{{ uploadingAvatar ? '...' : '📷' }}</text>
+          </view>
         </view>
         <view class="user-meta">
           <view class="name-line">
             <text class="user-name">
               {{ authStore.isLoggedIn ? displayName : '未登录旅人' }}
             </text>
+            <text v-if="authStore.isLoggedIn" class="edit-name-pill" @tap="openNicknameModal">
+              ✎ 改昵称
+            </text>
             <text v-if="authStore.isLoggedIn && travelerRank" class="rank-pill">
               {{ travelerRank }}
             </text>
           </view>
           <text class="user-account">
-            {{ authStore.isLoggedIn ? `账号：${maskedAccount}` : '登录以点亮中国星图与解锁旅行勋章' }}
+            {{
+              authStore.isLoggedIn
+                ? `账号：${maskedAccount} · 点击头像可更换照片`
+                : '登录以点亮中国星图与解锁旅行勋章'
+            }}
           </text>
         </view>
       </view>
@@ -97,6 +113,10 @@
               {{ themeStore.isLight ? '☀ 日光手账（点此切暗色）' : '🌌 深空星图（点此切浅色）' }}
             </text>
           </view>
+          <view class="menu-row" @tap="showPackingModal = true">
+            <text class="menu-label">🎒 行前打包清单（离线可用）</text>
+            <text class="menu-val">核对行李物品 ›</text>
+          </view>
           <view class="menu-row" @tap="go(ROUTES.IMPORT_PREVIEW)">
             <text class="menu-label">📷 EXIF 批量智能导图</text>
             <text class="menu-val">一键整理相册 ›</text>
@@ -175,6 +195,45 @@
       :wishlist-markers="wishlistMarkers"
       @close="showPosterModal = false"
     />
+
+    <!-- 行前打包清单弹窗 -->
+    <PackingChecklistModal :visible="showPackingModal" @close="showPackingModal = false" />
+
+    <!-- 修改昵称弹窗 -->
+    <view v-if="showNicknameModal" class="cfy-modal-mask" @tap="closeNicknameModal">
+      <view class="cfy-modal-sheet cfy-modal-sheet--sticky" @tap.stop>
+        <view class="cfy-modal-header">
+          <text class="cfy-modal-title">✎ 修改旅人昵称</text>
+          <text class="cfy-modal-close" @tap="closeNicknameModal">✕</text>
+        </view>
+        <view class="cfy-modal-body">
+          <text class="menu-val">支持 1~50 个字符，将展示在你的足迹星图与海报中</text>
+          <input
+            v-model="nicknameInput"
+            class="cfy-input"
+            maxlength="50"
+            placeholder="请输入新昵称..."
+          />
+        </view>
+        <view class="cfy-modal-footer">
+          <button
+            class="cfy-btn-ghost cfy-modal-footer__cancel"
+            :disabled="savingNickname"
+            @tap="closeNicknameModal"
+          >
+            取消
+          </button>
+          <button
+            class="cfy-btn-primary cfy-modal-footer__confirm"
+            :loading="savingNickname"
+            :disabled="savingNickname"
+            @tap="submitNickname"
+          >
+            {{ savingNickname ? '保存中...' : '保存昵称' }}
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -183,16 +242,21 @@ import { computed, reactive, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import {
   fetchBackendHealth,
+  fetchCurrentUser,
   fetchGlobalFootprints,
   fetchGuides,
   fetchPhotoWallCities,
   fetchTravelAchievements,
   logoutSession,
+  requestMediaPresign,
+  updateUserProfile,
+  uploadVariantToPresignedUrl,
   type FootprintMarker,
   type HealthData,
   type TravelAchievementItem,
 } from '@/api'
 import FootprintPosterModal from '@/components/FootprintPosterModal.vue'
+import PackingChecklistModal from '@/components/PackingChecklistModal.vue'
 import PageState, { type PageViewStatus } from '@/components/PageState.vue'
 import {
   ACCESS_TOKEN_KEY,
@@ -202,6 +266,7 @@ import {
 } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
 import { useUploadQueueStore } from '@/stores/uploadQueue'
+import { prepareImageVariant, validateSelectedImage, type SelectedImageFileLike } from '@/utils/compress'
 import { extractErrorMessage, isAuthError } from '@/utils/constants'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
 import {
@@ -222,6 +287,11 @@ const loggingOut = ref(false)
 const checkingBackend = ref(false)
 const showSystemDiag = ref(false)
 const showPosterModal = ref(false)
+const showPackingModal = ref(false)
+const showNicknameModal = ref(false)
+const nicknameInput = ref('')
+const savingNickname = ref(false)
+const uploadingAvatar = ref(false)
 const health = ref<HealthData | null>(null)
 const healthErr = ref('')
 const serverOriginInput = ref(getCustomServerOrigin())
@@ -296,12 +366,17 @@ async function loadProfileStats(): Promise<void> {
   errorMessage.value = ''
   authFailed.value = false
 
-  const [globalSettled, photoSettled, guidesSettled, achSettled] = await Promise.allSettled([
+  const [globalSettled, photoSettled, guidesSettled, achSettled, meSettled] = await Promise.allSettled([
     fetchGlobalFootprints(undefined, { showErrorToast: false }),
     fetchPhotoWallCities(undefined, { showErrorToast: false }),
     fetchGuides({ page: 1, page_size: 1 }, { showErrorToast: false }),
     fetchTravelAchievements({ showErrorToast: false }),
+    fetchCurrentUser({ showErrorToast: false }),
   ])
+
+  if (meSettled.status === 'fulfilled') {
+    authStore.setUserInfo(meSettled.value)
+  }
 
   let successCount = 0
   let firstError: unknown = null
@@ -355,6 +430,107 @@ function showBadgeInfo(item: TravelAchievementItem): void {
     content: `${item.description}\n当前进度：${item.progress_current}/${item.progress_target}${item.unlocked ? '（已解锁 ✨）' : '（继续出发点亮！）'}`,
     showCancel: false,
   })
+}
+
+function handleAvatarTap(): void {
+  if (!authStore.isLoggedIn) {
+    goAuth()
+    return
+  }
+  void handleChangeAvatar()
+}
+
+async function handleChangeAvatar(): Promise<void> {
+  if (uploadingAvatar.value) return
+  try {
+    const chooseRes = await new Promise<UniApp.ChooseImageSuccessCallbackResult>((resolve, reject) => {
+      uni.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera'],
+        success: resolve,
+        fail: reject,
+      })
+    })
+    const filePath = chooseRes.tempFilePaths?.[0] || ''
+    if (!filePath) return
+    const tempFile = (Array.isArray(chooseRes.tempFiles) ? chooseRes.tempFiles[0] : undefined) as
+      | SelectedImageFileLike
+      | undefined
+    const validated = validateSelectedImage(filePath, tempFile)
+    if (!validated.ok) {
+      uni.showToast({ title: validated.message, icon: 'none' })
+      return
+    }
+
+    uploadingAvatar.value = true
+    uni.showLoading({ title: '上传头像中...', mask: true })
+    const variant = await prepareImageVariant(validated.meta, { maxEdge: 640, quality: 85 })
+    const presignRes = await requestMediaPresign({
+      scene: 'avatar',
+      files: [
+        {
+          client_asset_id: 'avatar_1',
+          mime_type: variant.mimeType,
+          file_size: variant.fileSize,
+          need_thumb: false,
+        },
+      ],
+    })
+    const item = presignRes.items?.[0]
+    if (!item) {
+      throw new Error('未能获取头像上传地址')
+    }
+    await uploadVariantToPresignedUrl(item.upload_url, variant)
+    const updatedUser = await updateUserProfile({ avatar_key: item.object_key })
+    authStore.setUserInfo(updatedUser)
+    uni.showToast({ title: '头像已更新', icon: 'success' })
+  } catch (err) {
+    const msg =
+      err && typeof err === 'object' && 'errMsg' in err
+        ? String((err as { errMsg?: unknown }).errMsg ?? '')
+        : ''
+    if (!msg.toLowerCase().includes('cancel')) {
+      uni.showToast({
+        title: extractErrorMessage(err, '头像上传失败，请重试'),
+        icon: 'none',
+      })
+    }
+  } finally {
+    uploadingAvatar.value = false
+    uni.hideLoading()
+  }
+}
+
+function openNicknameModal(): void {
+  if (!authStore.isLoggedIn) return
+  nicknameInput.value = authStore.userInfo?.nickname || ''
+  showNicknameModal.value = true
+}
+
+function closeNicknameModal(): void {
+  if (savingNickname.value) return
+  showNicknameModal.value = false
+}
+
+async function submitNickname(): Promise<void> {
+  if (savingNickname.value) return
+  const trimmed = nicknameInput.value.trim()
+  if (!trimmed) {
+    uni.showToast({ title: '请输入有效的昵称', icon: 'none' })
+    return
+  }
+  savingNickname.value = true
+  try {
+    const updatedUser = await updateUserProfile({ nickname: trimmed })
+    authStore.setUserInfo(updatedUser)
+    showNicknameModal.value = false
+    uni.showToast({ title: '昵称已更新', icon: 'success' })
+  } catch (err) {
+    uni.showToast({ title: extractErrorMessage(err, '昵称更新失败'), icon: 'none' })
+  } finally {
+    savingNickname.value = false
+  }
 }
 
 function clearCache(): void {
@@ -472,6 +648,7 @@ onPullDownRefresh(async () => {
 }
 
 .avatar-circle {
+  position: relative;
   width: 100rpx;
   height: 100rpx;
   border-radius: 999rpx;
@@ -484,8 +661,44 @@ onPullDownRefresh(async () => {
   flex-shrink: 0;
 }
 
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 999rpx;
+  display: block;
+}
+
 .avatar-duck {
   font-size: 48rpx;
+}
+
+.avatar-badge {
+  position: absolute;
+  right: -4rpx;
+  bottom: -4rpx;
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 999rpx;
+  background: #0F172A;
+  border: 2rpx solid #38BDF8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-badge__text {
+  font-size: 18rpx;
+  color: #FFFFFF;
+}
+
+.edit-name-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1rpx solid rgba(56, 189, 248, 0.45);
+  color: #7DD3FC;
+  font-size: 20rpx;
+  font-weight: 600;
 }
 
 .user-meta {
@@ -592,23 +805,21 @@ onPullDownRefresh(async () => {
 .badge-item {
   padding: 16rpx 14rpx;
   border-radius: 20rpx;
-  background: var(--cfy-bg-muted);
-  border: 1rpx solid var(--cfy-border-subtle);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border-subtle;
   display: flex;
   align-items: center;
   gap: 10rpx;
-  opacity: 0.55;
 
   &.unlocked {
-    opacity: 1;
-    border-color: rgba(56, 189, 248, 0.45);
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(37, 99, 235, 0.14) 100%);
+    border-color: rgba(56, 189, 248, 0.52);
+    background: $cfy-primary-soft;
   }
 
   &.tier-gold,
   &.tier-aurora {
-    border-color: rgba(251, 191, 36, 0.52);
-    background: linear-gradient(135deg, rgba(251, 191, 36, 0.14) 0%, rgba(6, 182, 212, 0.14) 100%);
+    border-color: rgba(245, 158, 11, 0.56);
+    background: $cfy-warm-soft;
   }
 }
 
@@ -620,6 +831,10 @@ onPullDownRefresh(async () => {
   flex: 1;
   font-size: 23rpx;
   font-weight: 700;
+  color: $cfy-text-secondary;
+}
+
+.badge-item.unlocked .badge-name {
   color: $cfy-text-primary;
 }
 
