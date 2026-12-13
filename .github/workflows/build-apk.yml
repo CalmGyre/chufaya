@@ -78,6 +78,7 @@ jobs:
         working-directory: mobile
         shell: bash
         env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version_name }}
           CUSTOM_API_BASE_URL: ${{ inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
         run: |
           if [ -n "$CUSTOM_API_BASE_URL" ]; then

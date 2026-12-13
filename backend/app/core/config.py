@@ -100,6 +100,15 @@ class Settings(BaseSettings):
     ASR_BASE_URL: str = "https://api.siliconflow.cn/v1"
     ASR_MODEL: str = "FunAudioLLM/SenseVoiceSmall"
 
+    # 应用端内自动检测更新与国内服务器 APK 代理缓存
+    APP_UPDATE_GITHUB_REPO: str = "CalmGyre/chufaya"
+    APP_UPDATE_CACHE_TTL_SECONDS: int = 300
+    APP_UPDATE_APK_CACHE_DIR: str = "/tmp/chufaya_apk_cache"
+    APP_UPDATE_MIRROR_PREFIXES: list[str] = [
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+    ]
+
     @field_validator("QWEATHER_API_HOST", mode="before")
     @classmethod
     def normalize_qweather_host(cls, value: str) -> str:

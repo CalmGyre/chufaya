@@ -471,6 +471,15 @@
         </view>
       </view>
     </view>
+
+    <!-- 应用内自动检测更新弹窗 -->
+    <AppUpdateModal
+      :visible="showUpdateModal"
+      :release="latestRelease"
+      :current-version="currentAppVersion"
+      @close="showUpdateModal = false"
+      @skip="handleSkipUpdate"
+    />
   </view>
 </template>
 
@@ -482,16 +491,19 @@ import {
   batchRegeoPoints,
   fetchGlobalFootprints,
   fetchGuides,
+  fetchLatestAppRelease,
   fetchPhotoWallCities,
   fetchWeatherRecommendations,
   lightCityFootprint,
   removeWishlistCity,
+  type AppReleaseInfo,
   type CityPhotoWallGroup,
   type FootprintMarker,
   type GuideSummaryItem,
   type ThoughtLogItem,
   type WeatherCityRecommendation,
 } from '@/api'
+import AppUpdateModal from '@/components/AppUpdateModal.vue'
 import ChinaTechMap, { type UnlitCityTarget } from '@/components/ChinaTechMap.vue'
 import CityMemoryDrawer from '@/components/CityMemoryDrawer.vue'
 import FootprintPosterModal from '@/components/FootprintPosterModal.vue'
@@ -516,6 +528,13 @@ import {
   type PresetCityOption,
 } from '@/utils/constants'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
+import {
+  getInstalledAppVersion,
+  getSkippedUpdateVersion,
+  setSkippedUpdateVersion,
+} from '@/utils/appUpdater'
+
+let hasCheckedUpdateThisSession = false
 
 const authStore = useAuthStore()
 
@@ -526,6 +545,9 @@ const authFailed = ref(false)
 const activeContentTab = ref<'photos' | 'thoughts' | 'guides'>('photos')
 const selectedYear = ref<number | null>(null)
 const showPosterModal = ref(false)
+const showUpdateModal = ref(false)
+const latestRelease = ref<AppReleaseInfo | null>(null)
+const currentAppVersion = ref('1.0.3')
 
 const footprintStats = reactive({
   provinceCount: 0,
@@ -971,8 +993,29 @@ function openGuideDetail(guideId: number): void {
   navigateTo(ROUTES.GUIDE_DETAIL, { query: { id: guideId } })
 }
 
+async function autoCheckAppUpdate(): Promise<void> {
+  if (hasCheckedUpdateThisSession) return
+  hasCheckedUpdateThisSession = true
+  try {
+    const ver = await getInstalledAppVersion()
+    currentAppVersion.value = ver.versionName
+    const info = await fetchLatestAppRelease(ver.versionName)
+    if (info.has_update && info.tag_name !== getSkippedUpdateVersion()) {
+      latestRelease.value = info
+      showUpdateModal.value = true
+    }
+  } catch {
+    // 静默忽略启动检测异常，避免打扰旅人正常看图
+  }
+}
+
+function handleSkipUpdate(tagName: string): void {
+  setSkippedUpdateVersion(tagName)
+}
+
 onShow(() => {
   void loadDashboard()
+  void autoCheckAppUpdate()
 })
 
 onPullDownRefresh(async () => {

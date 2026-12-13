@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    app_update,
     auth,
     explore,
     footprints,
@@ -31,3 +32,4 @@ api_router.include_router(footprints.router)
 api_router.include_router(guides.router)
 api_router.include_router(explore.router)
 api_router.include_router(search.router)
+api_router.include_router(app_update.router)

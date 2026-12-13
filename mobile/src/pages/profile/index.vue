@@ -125,6 +125,21 @@
             <text class="menu-label">💭 旅途感想时间轴</text>
             <text class="menu-val">查看全部心迹 ›</text>
           </view>
+          <view class="menu-row" @tap="checkAppUpdate">
+            <text class="menu-label">🚀 检查应用更新</text>
+            <text
+              class="cfy-tag"
+              :class="latestRelease?.has_update ? 'cfy-tag--warning' : 'cfy-tag--muted'"
+            >
+              {{
+                checkingUpdate
+                  ? '检测中...'
+                  : latestRelease?.has_update
+                    ? `发现新版 ${latestRelease.tag_name}`
+                    : `当前 v${currentAppVersion}`
+              }}
+            </text>
+          </view>
         </view>
 
         <!-- 折叠式系统与开发者诊断区（日常不打扰旅人视野） -->
@@ -199,6 +214,15 @@
     <!-- 行前打包清单弹窗 -->
     <PackingChecklistModal :visible="showPackingModal" @close="showPackingModal = false" />
 
+    <!-- 应用内更新弹窗 -->
+    <AppUpdateModal
+      :visible="showUpdateModal"
+      :release="latestRelease"
+      :current-version="currentAppVersion"
+      @close="showUpdateModal = false"
+      @skip="handleSkipUpdate"
+    />
+
     <!-- 修改昵称弹窗 -->
     <view v-if="showNicknameModal" class="cfy-modal-mask" @tap="closeNicknameModal">
       <view class="cfy-modal-sheet cfy-modal-sheet--sticky" @tap.stop>
@@ -245,16 +269,19 @@ import {
   fetchCurrentUser,
   fetchGlobalFootprints,
   fetchGuides,
+  fetchLatestAppRelease,
   fetchPhotoWallCities,
   fetchTravelAchievements,
   logoutSession,
   requestMediaPresign,
   updateUserProfile,
   uploadVariantToPresignedUrl,
+  type AppReleaseInfo,
   type FootprintMarker,
   type HealthData,
   type TravelAchievementItem,
 } from '@/api'
+import AppUpdateModal from '@/components/AppUpdateModal.vue'
 import FootprintPosterModal from '@/components/FootprintPosterModal.vue'
 import PackingChecklistModal from '@/components/PackingChecklistModal.vue'
 import PageState, { type PageViewStatus } from '@/components/PageState.vue'
@@ -269,6 +296,7 @@ import { useUploadQueueStore } from '@/stores/uploadQueue'
 import { prepareImageVariant, validateSelectedImage, type SelectedImageFileLike } from '@/utils/compress'
 import { extractErrorMessage, isAuthError } from '@/utils/constants'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
+import { getInstalledAppVersion, setSkippedUpdateVersion } from '@/utils/appUpdater'
 import {
   getApiBaseUrl,
   getCustomServerOrigin,
@@ -288,6 +316,10 @@ const checkingBackend = ref(false)
 const showSystemDiag = ref(false)
 const showPosterModal = ref(false)
 const showPackingModal = ref(false)
+const showUpdateModal = ref(false)
+const checkingUpdate = ref(false)
+const latestRelease = ref<AppReleaseInfo | null>(null)
+const currentAppVersion = ref('1.0.3')
 const showNicknameModal = ref(false)
 const nicknameInput = ref('')
 const savingNickname = ref(false)
@@ -614,9 +646,42 @@ function resetServerUrl(): void {
   void checkBackend()
 }
 
+async function syncCurrentAppVersion(): Promise<string> {
+  const ver = await getInstalledAppVersion()
+  currentAppVersion.value = ver.versionName
+  return ver.versionName
+}
+
+async function checkAppUpdate(): Promise<void> {
+  if (checkingUpdate.value) return
+  checkingUpdate.value = true
+  try {
+    const ver = await syncCurrentAppVersion()
+    const info = await fetchLatestAppRelease(ver, true)
+    latestRelease.value = info
+    if (info.has_update) {
+      showUpdateModal.value = true
+    } else {
+      uni.showToast({ title: `当前已是最新版本 v${ver}`, icon: 'none' })
+    }
+  } catch (err) {
+    uni.showToast({
+      title: extractErrorMessage(err, '检测更新失败，请稍后重试'),
+      icon: 'none',
+    })
+  } finally {
+    checkingUpdate.value = false
+  }
+}
+
+function handleSkipUpdate(tagName: string): void {
+  setSkippedUpdateVersion(tagName)
+}
+
 onShow(() => {
   serverOriginInput.value = getCustomServerOrigin()
   activeApiBaseUrl.value = getApiBaseUrl()
+  void syncCurrentAppVersion()
   void loadProfileStats()
 })
 

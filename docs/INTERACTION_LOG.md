@@ -553,4 +553,26 @@
 
 ### 当前状态与下一步
 - **状态**：真机走查反馈的三项体验问题与三项旅人高频实用能力已全栈落地并通过自动化回归测试与发版验证。
-- **下一步**：在阿里云服务器拉取代码并执行 `up -d --build api` 更新后端用户资料接口，分发 `v1.0.2` APK 进行真机复测体验。
+- **下一步**：打通端内自动检测更新闭环，免去手动前往 GitHub 下载安装包，并解决国内服务器拉取 GitHub 的网络波动问题。
+
+---
+
+## 第 20 轮交互（2026-12-13 22:58）
+
+### 用户输入
+- **服务端网络排障与发版体验闭环洞察**：在阿里云服务器执行代码更新时，项目主导者捕捉到 `GnuTLS recv error (-110): The TLS connection was non-properly terminated` 网络异常并主动排查原因；同时从产品迭代与朋友长期使用的便利性出发，提出一项关键工程化升级：**为 Android 客户端补齐“端内自动检测更新、下载并安装”能力**，彻底告别每次发版都要手动跳转 GitHub 下载 APK 的繁琐流程。
+
+### AI 响应与产出
+- **1. 国内服务器拉取稳定性治理**：
+  - 明确 `GnuTLS recv error (-110)` 成因为国内云服务器直连 GitHub 443 端口时 TLS 握手/长连接被中间网络重置（代码仓库本身正常）；
+  - 新建具备容错重试与镜像回退能力的 [deploy/update-api.sh](../deploy/update-api.sh)（强制 `HTTP/1.1` 重试 3 次，失败自动切换加速镜像拉取并重建 `api` 容器）。
+- **2. 端内自动检测更新 + 国内服务器 APK 缓存代理全栈闭环**：
+  - **后端版本检测与 APK 加速代理**（[app_update.py](../backend/app/api/v1/app_update.py)、[config.py](../backend/app/core/config.py)、[router.py](../backend/app/api/v1/router.py)）：新增免鉴权接口 `GET /api/v1/app/latest`（拉取 GitHub Latest Release 并做 5 分钟内存缓存 + Semver 版本比对）与 `GET /api/v1/app/download/{tag_name}`（首次请求由云服务器从 GitHub/国内镜像拉取并落盘缓存，后续朋友下载直接走 `118.31.33.31` 满速直下，无需访问 GitHub）；
+  - **Android 原生下载器与安装调起插件**（[AppUpdaterPlugin.java](../mobile/android/app/src/main/java/com/chufaya/app/AppUpdaterPlugin.java)、[MainActivity.java](../mobile/android/app/src/main/java/com/chufaya/app/MainActivity.java)、[AndroidManifest.xml](../mobile/android/app/src/main/AndroidManifest.xml)）：基于 Capacitor 注册原生插件 `AppUpdater`，支持读取原生 `versionName`/`versionCode`、后台断点安全下载（含主备地址回退与实时进度事件推送）及通过 `FileProvider` 自动唤起系统安装器完成应用内更新；
+  - **移动端更新弹窗与双入口触发**（[appUpdate.ts](../mobile/src/api/appUpdate.ts)、[appUpdater.ts](../mobile/src/utils/appUpdater.ts)、[AppUpdateModal.vue](../mobile/src/components/AppUpdateModal.vue)、[home/index.vue](../mobile/src/pages/home/index.vue)、[profile/index.vue](../mobile/src/pages/profile/index.vue)）：实现首页启动静默检测（支持「暂不更新」记录）与「我的 → 🚀 检查应用更新」手动检测、实时百分比进度条展示及一键更新。
+- **3. 自动化测试与 `v1.0.3` 发版**：
+  - 新增 [test_app_update.py](../backend/tests/test_app_update.py) 覆盖 Semver 比对、`/app/latest` 与 `/app/download` 缓存代理及路径校验，完成全栈测试验证并发布 `v1.0.3` Android APK。
+
+### 当前状态与下一步
+- **状态**：后端更新脚本、应用内自动检测更新（服务端加速代理 + Android 原生下载安装）已全栈落地并发布 `v1.0.3`。
+- **下一步**：在阿里云服务器拉取最新代码重建 `api` 容器，装上 `v1.0.3` APK 后即可实现后续版本的端内一键更新。
