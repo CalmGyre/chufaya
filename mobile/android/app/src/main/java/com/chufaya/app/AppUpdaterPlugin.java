@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -28,6 +29,7 @@ public class AppUpdaterPlugin extends Plugin {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     @PluginMethod
+    @SuppressWarnings("deprecation")
     public void getAppVersion(PluginCall call) {
         try {
             Context ctx = getContext();
@@ -47,9 +49,11 @@ public class AppUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
-        String primaryUrl = call.getString("url", "").trim();
-        String fallbackUrl = call.getString("fallbackUrl", "").trim();
-        String rawFileName = call.getString("fileName", "chufaya-update.apk");
+        String rawPrimary = call.getString("url");
+        String rawFallback = call.getString("fallbackUrl");
+        String rawFileName = call.getString("fileName");
+        String primaryUrl = rawPrimary != null ? rawPrimary.trim() : "";
+        String fallbackUrl = rawFallback != null ? rawFallback.trim() : "";
 
         if (primaryUrl.isEmpty()) {
             call.reject("缺少更新包下载地址");
@@ -58,7 +62,7 @@ public class AppUpdaterPlugin extends Plugin {
 
         String safeName = (rawFileName != null ? rawFileName : "chufaya-update.apk")
             .replaceAll("[^A-Za-z0-9._-]", "_");
-        if (!safeName.toLowerCase().endsWith(".apk")) {
+        if (!safeName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
             safeName = safeName + ".apk";
         }
 
@@ -156,7 +160,9 @@ public class AppUpdaterPlugin extends Plugin {
                 throw new IOException("连接更新服务器超时或重定向次数过多");
             }
 
-            long totalBytes = conn.getContentLengthLong();
+            long totalBytes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? conn.getContentLengthLong()
+                : conn.getContentLength();
             long downloaded = 0L;
             int lastPercent = -1;
 
