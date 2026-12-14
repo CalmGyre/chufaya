@@ -87,3 +87,35 @@ async def test_download_apk_proxy_validation_and_cached_file(
     assert ok_resp.status_code == 200
     assert ok_resp.headers["content-type"] == "application/vnd.android.package-archive"
     assert len(ok_resp.content) == 120_002
+
+
+@pytest.mark.asyncio
+async def test_download_latest_apk_proxy(
+    client: AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_fetch_latest(force_refresh: bool = False) -> dict:
+        return {
+            "tag_name": "v1.0.5",
+            "version": "1.0.5",
+            "release_name": "出发鸭 Android v1.0.5",
+            "release_notes": "正式固定签名，支持应用内平滑覆盖更新",
+            "apk_name": "chufaya-v1.0.5.apk",
+            "apk_size": 120_002,
+            "download_url": "/api/v1/app/download/v1.0.5",
+            "github_download_url": "https://github.com/CalmGyre/chufaya/releases/download/v1.0.5/chufaya-v1.0.5.apk",
+            "published_at": "2026-12-14T15:00:00Z",
+        }
+
+    monkeypatch.setattr(app_update, "_fetch_latest_release", fake_fetch_latest)
+    monkeypatch.setattr(settings, "APP_UPDATE_APK_CACHE_DIR", str(tmp_path))
+
+    cached_apk = tmp_path / "chufaya-v1.0.5.apk"
+    cached_apk.write_bytes(b"PK" + b"\x00" * 120_000)
+
+    resp = await client.get("/api/v1/app/download/latest")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/vnd.android.package-archive"
+    assert "chufaya-v1.0.5.apk" in resp.headers.get("content-disposition", "")
+    assert len(resp.content) == 120_002

@@ -162,35 +162,17 @@ async def get_latest_app_release(
     )
 
 
-@router.get(
-    "/download/{tag_name}",
-    status_code=status.HTTP_200_OK,
-    summary="通过国内服务器缓存代理下载指定版本 APK",
-    dependencies=[Depends(rate_limit(scope="app:download", max_requests=15, window_seconds=300))],
-)
-async def download_apk_proxy(tag_name: str) -> FileResponse:
-    if not TAG_NAME_PATTERN.fullmatch(tag_name):
-        raise AppException(
-            code=ErrorCode.VALIDATION_ERROR,
-            message="版本号格式非法",
-            http_status=400,
-        )
-
-    cached_meta = _release_cache.get("data")
-    apk_filename = (
-        str(cached_meta.get("apk_name"))
-        if isinstance(cached_meta, dict)
-        and cached_meta.get("tag_name") == tag_name
-        and str(cached_meta.get("apk_name") or "").endswith(".apk")
-        and "/" not in str(cached_meta.get("apk_name") or "")
-        and "\\" not in str(cached_meta.get("apk_name") or "")
-        else f"chufaya-{tag_name}.apk"
-    )
+async def _serve_cached_or_proxy_apk(
+    tag_name: str,
+    apk_filename: str,
+    *,
+    force_refresh: bool = False,
+) -> FileResponse:
     cache_dir = Path(settings.APP_UPDATE_APK_CACHE_DIR)
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_path = cache_dir / apk_filename
 
-    if cache_path.is_file() and cache_path.stat().st_size >= MIN_VALID_APK_BYTES:
+    if not force_refresh and cache_path.is_file() and cache_path.stat().st_size >= MIN_VALID_APK_BYTES:
         return FileResponse(
             path=cache_path,
             media_type="application/vnd.android.package-archive",
@@ -209,7 +191,10 @@ async def download_apk_proxy(tag_name: str) -> FileResponse:
 
     tmp_path = cache_dir / f"{apk_filename}.{uuid.uuid4().hex}.part"
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0), follow_redirects=True) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0),
+        follow_redirects=True,
+    ) as client:
         for url in candidate_urls:
             try:
                 async with client.stream(
@@ -244,3 +229,53 @@ async def download_apk_proxy(tag_name: str) -> FileResponse:
         message="安装包暂时拉取失败，请稍后重试或前往 Releases 页面下载",
         http_status=502,
     )
+
+
+@router.get(
+    "/download/latest",
+    status_code=status.HTTP_200_OK,
+    summary="通过国内服务器直接下载最新版 Android APK（无需打开 GitHub）",
+    dependencies=[Depends(rate_limit(scope="app:download", max_requests=15, window_seconds=300))],
+)
+async def download_latest_apk_proxy(
+    refresh: bool = Query(default=False, description="是否强制刷新版本信息与服务端 APK 缓存"),
+) -> FileResponse:
+    release = await _fetch_latest_release(force_refresh=refresh)
+    tag_name = str(release["tag_name"])
+    raw_name = str(release.get("apk_name") or "")
+    apk_filename = (
+        raw_name
+        if raw_name.endswith(".apk") and "/" not in raw_name and "\\" not in raw_name
+        else f"chufaya-{tag_name}.apk"
+    )
+    return await _serve_cached_or_proxy_apk(tag_name, apk_filename, force_refresh=refresh)
+
+
+@router.get(
+    "/download/{tag_name}",
+    status_code=status.HTTP_200_OK,
+    summary="通过国内服务器缓存代理下载指定版本 APK",
+    dependencies=[Depends(rate_limit(scope="app:download", max_requests=15, window_seconds=300))],
+)
+async def download_apk_proxy(
+    tag_name: str,
+    refresh: bool = Query(default=False, description="是否跳过本地缓存重新拉取安装包"),
+) -> FileResponse:
+    if not TAG_NAME_PATTERN.fullmatch(tag_name):
+        raise AppException(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="版本号格式非法",
+            http_status=400,
+        )
+
+    cached_meta = _release_cache.get("data")
+    apk_filename = (
+        str(cached_meta.get("apk_name"))
+        if isinstance(cached_meta, dict)
+        and cached_meta.get("tag_name") == tag_name
+        and str(cached_meta.get("apk_name") or "").endswith(".apk")
+        and "/" not in str(cached_meta.get("apk_name") or "")
+        and "\\" not in str(cached_meta.get("apk_name") or "")
+        else f"chufaya-{tag_name}.apk"
+    )
+    return await _serve_cached_or_proxy_apk(tag_name, apk_filename, force_refresh=refresh)

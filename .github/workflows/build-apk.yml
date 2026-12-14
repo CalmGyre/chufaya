@@ -16,6 +16,11 @@ on:
         required: false
         default: ''
         type: string
+      allow_debug_signing:
+        description: '仅调试用：允许无正式签名证书时回退临时 debug 签名（会导致无法平滑覆盖更新）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -90,18 +95,33 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Decode optional Android release keystore
+      - name: Decode and validate Android release keystore
         id: keystore
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ALLOW_DEBUG_SIGNING: ${{ inputs.allow_debug_signing || 'false' }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 已配置，但缺少 ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD 中的一项或多项。"
+              exit 1
+            fi
             KEYSTORE_PATH="${RUNNER_TEMP}/chufaya-release.keystore"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
             echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
-          else
+            echo "signing_mode=release" >> "$GITHUB_OUTPUT"
+          elif [ "$ALLOW_DEBUG_SIGNING" = "true" ]; then
+            echo "::warning::未配置正式签名证书，已按手动选项回退 debug 签名（此安装包无法与正式版平滑覆盖更新）。"
             echo "path=" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::未配置 Android 固定发布签名 Secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD）。"
+            echo "::error::GitHub Actions 每次构建的临时 debug 签名均不相同，会导致手机端应用内更新报「软件包与现有软件包存在冲突」。请先在仓库 Settings -> Secrets and variables -> Actions 中配置这 4 个 Secret。"
+            exit 1
           fi
 
       - name: Ensure Android SDK licenses accepted
@@ -132,7 +152,8 @@ jobs:
             exit 1
           fi
 
-      - name: Prepare release APK & checksum
+      - name: Prepare release APK, verify signature & checksum
+        id: verify
         shell: bash
         run: |
           mkdir -p release-assets
@@ -144,6 +165,17 @@ jobs:
           fi
           cp "$APK_SRC" "release-assets/${{ steps.meta.outputs.apk_name }}"
           (cd release-assets && sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256")
+
+          CERT_SHA256="unknown"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "release-assets/${{ steps.meta.outputs.apk_name }}" | tee /tmp/apksigner.log
+            CERT_SHA256="$(grep -i 'SHA-256 digest:' /tmp/apksigner.log | head -n 1 | awk -F': ' '{print $2}' | tr -d '\r\n')"
+          else
+            CERT_SHA256="$(keytool -printcert -jarfile "release-assets/${{ steps.meta.outputs.apk_name }}" | grep -i 'SHA256:' | head -n 1 | awk -F'SHA256: ' '{print $2}' | tr -d '\r\n')"
+          fi
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Signing certificate SHA-256: ${CERT_SHA256}"
           ls -lh release-assets/
 
       - name: Upload APK build artifact
@@ -173,4 +205,5 @@ jobs:
 
             ### 使用说明
             - 安装包已内置云端后端地址，**下载安装后打开即可直接注册登录使用，无需手动配置**。
+            - 签名模式：`${{ steps.keystore.outputs.signing_mode }}`（证书 SHA-256：`${{ steps.verify.outputs.cert_sha256 }}`），后续新版本将保持同一签名证书，支持在 App 内直接平滑覆盖更新。
             - 如后续更换服务器地址，可在「我的」→「⚙ 系统与同步设置」中按需修改。

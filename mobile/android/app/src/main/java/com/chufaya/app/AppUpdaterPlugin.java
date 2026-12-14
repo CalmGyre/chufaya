@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -13,6 +14,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,6 +54,8 @@ public class AppUpdaterPlugin extends Plugin {
         String rawPrimary = call.getString("url");
         String rawFallback = call.getString("fallbackUrl");
         String rawFileName = call.getString("fileName");
+        Integer rawExpectedSize = call.getInt("expectedSize", 0);
+        long expectedSize = rawExpectedSize != null && rawExpectedSize > 0 ? rawExpectedSize.longValue() : 0L;
         String primaryUrl = rawPrimary != null ? rawPrimary.trim() : "";
         String fallbackUrl = rawFallback != null ? rawFallback.trim() : "";
 
@@ -78,22 +82,53 @@ public class AppUpdaterPlugin extends Plugin {
             File partFile = new File(updatesDir, finalFileName + ".part");
 
             try {
-                try {
-                    downloadFile(primaryUrl, partFile);
-                } catch (IOException primaryErr) {
-                    if (!fallbackUrl.isEmpty()) {
-                        downloadFile(fallbackUrl, partFile);
-                    } else {
-                        throw primaryErr;
+                boolean hasValidCachedApk = expectedSize > 0L
+                    && destFile.isFile()
+                    && destFile.length() == expectedSize
+                    && isValidApkFile(destFile);
+
+                if (hasValidCachedApk) {
+                    emitProgress(100, destFile.length(), destFile.length());
+                } else {
+                    cleanupOldUpdates(updatesDir, finalFileName);
+                    try {
+                        downloadFile(primaryUrl, partFile);
+                    } catch (IOException primaryErr) {
+                        if (!fallbackUrl.isEmpty()) {
+                            downloadFile(fallbackUrl, partFile);
+                        } else {
+                            throw primaryErr;
+                        }
+                    }
+
+                    if (!isValidApkFile(partFile)) {
+                        throw new IOException("下载的安装包格式异常，请稍后重试");
+                    }
+
+                    if (destFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        destFile.delete();
+                    }
+                    if (!partFile.renameTo(destFile)) {
+                        throw new IOException("写入安装文件失败");
                     }
                 }
 
-                if (destFile.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    destFile.delete();
-                }
-                if (!partFile.renameTo(destFile)) {
-                    throw new IOException("写入安装文件失败");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && !ctx.getPackageManager().canRequestPackageInstalls()) {
+                    Intent permIntent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + ctx.getPackageName())
+                    );
+                    permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(permIntent);
+
+                    JSObject ret = new JSObject();
+                    ret.put("installed", false);
+                    ret.put("needsPermission", true);
+                    ret.put("filePath", destFile.getAbsolutePath());
+                    call.resolve(ret);
+                    return;
                 }
 
                 Uri apkUri = FileProvider.getUriForFile(
@@ -108,6 +143,7 @@ public class AppUpdaterPlugin extends Plugin {
 
                 JSObject ret = new JSObject();
                 ret.put("installed", true);
+                ret.put("needsPermission", false);
                 ret.put("filePath", destFile.getAbsolutePath());
                 call.resolve(ret);
             } catch (Exception e) {
@@ -118,6 +154,36 @@ public class AppUpdaterPlugin extends Plugin {
                 call.reject("下载或安装失败：" + e.getMessage());
             }
         });
+    }
+
+    private void cleanupOldUpdates(File updatesDir, String keepFileName) {
+        File[] files = updatesDir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File f : files) {
+            if (f.isFile() && !f.getName().equals(keepFileName)) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
+    private boolean isValidApkFile(File file) {
+        if (file == null || !file.isFile() || file.length() < MIN_APK_BYTES) {
+            return false;
+        }
+        byte[] header = new byte[4];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            int n = fis.read(header);
+            return n == 4
+                && header[0] == 0x50
+                && header[1] == 0x4B
+                && header[2] == 0x03
+                && header[3] == 0x04;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private void downloadFile(String targetUrl, File destFile) throws IOException {

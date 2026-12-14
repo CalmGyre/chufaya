@@ -2,8 +2,35 @@ apply plugin: 'com.android.application'
 
 def appVersionCode = (System.getenv("APP_VERSION_CODE") ?: "100").toInteger()
 def appVersionName = System.getenv("APP_VERSION_NAME") ?: "1.0.0"
-def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-def hasReleaseKeystore = keystorePath != null && !keystorePath.trim().isEmpty()
+
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+def envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+def resolvedKeystoreFile = null
+def resolvedStorePassword = null
+def resolvedKeyAlias = null
+def resolvedKeyPassword = null
+
+if (envKeystorePath != null && !envKeystorePath.trim().isEmpty()) {
+    resolvedKeystoreFile = file(envKeystorePath.trim())
+    resolvedStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    resolvedKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    resolvedKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+} else if (keystoreProps.getProperty("storeFile")) {
+    def candidate = rootProject.file(keystoreProps.getProperty("storeFile").trim())
+    if (candidate.exists()) {
+        resolvedKeystoreFile = candidate
+        resolvedStorePassword = keystoreProps.getProperty("storePassword")
+        resolvedKeyAlias = keystoreProps.getProperty("keyAlias")
+        resolvedKeyPassword = keystoreProps.getProperty("keyPassword")
+    }
+}
+
+def hasReleaseKeystore = resolvedKeystoreFile != null && resolvedKeystoreFile.exists()
 
 android {
     namespace "com.chufaya.app"
@@ -24,10 +51,12 @@ android {
     if (hasReleaseKeystore) {
         signingConfigs {
             release {
-                storeFile file(keystorePath)
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                storeFile resolvedKeystoreFile
+                storePassword resolvedStorePassword
+                keyAlias resolvedKeyAlias
+                keyPassword resolvedKeyPassword
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
         }
     }

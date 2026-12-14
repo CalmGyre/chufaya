@@ -14,13 +14,20 @@ interface DownloadProgressEvent {
   totalBytes: number
 }
 
+export interface InAppUpdateResult {
+  installed: boolean
+  needsPermission: boolean
+  filePath?: string
+}
+
 interface AppUpdaterPlugin {
   getAppVersion(): Promise<AppVersionResult>
   downloadAndInstall(options: {
     url: string
     fallbackUrl?: string
     fileName?: string
-  }): Promise<{ installed: boolean; filePath: string }>
+    expectedSize?: number
+  }): Promise<InAppUpdateResult>
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (event: DownloadProgressEvent) => void,
@@ -97,7 +104,7 @@ export function resolveApkDownloadUrls(release: AppReleaseInfo): {
 export async function startInAppUpdate(
   release: AppReleaseInfo,
   onProgress?: (percent: number) => void,
-): Promise<void> {
+): Promise<InAppUpdateResult> {
   const { primaryUrl, fallbackUrl } = resolveApkDownloadUrls(release)
 
   if (isNativeAndroidApp()) {
@@ -108,23 +115,29 @@ export async function startInAppUpdate(
           onProgress(ev.percent)
         }
       })
-      await AppUpdater.downloadAndInstall({
+      const result = await AppUpdater.downloadAndInstall({
         url: primaryUrl,
         fallbackUrl,
         fileName: release.apk_name || `chufaya-${release.tag_name}.apk`,
+        expectedSize: release.apk_size || 0,
       })
+      return {
+        installed: Boolean(result?.installed),
+        needsPermission: Boolean(result?.needsPermission),
+        filePath: result?.filePath,
+      }
     } finally {
       if (listener) {
         await listener.remove().catch(() => undefined)
       }
     }
-    return
   }
 
   // H5 浏览器兜底：直接新窗口打开国内服务器缓存代理下载链接
   if (typeof window !== 'undefined') {
     window.open(primaryUrl, '_blank')
   }
+  return { installed: true, needsPermission: false }
 }
 
 export function getSkippedUpdateVersion(): string {

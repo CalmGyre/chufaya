@@ -39,6 +39,7 @@
           <text class="upd-progress-hint">下载完成后将自动唤起系统安装器，请允许安装未知来源更新</text>
         </view>
 
+        <text v-if="permissionHint" class="upd-perm-hint">{{ permissionHint }}</text>
         <text v-if="errorMsg" class="upd-error">{{ errorMsg }}</text>
       </view>
 
@@ -56,7 +57,13 @@
           :disabled="downloading"
           @tap="handleUpdateNow"
         >
-          {{ downloading ? `下载中 ${downloadPercent}%` : '立即下载更新' }}
+          {{
+            downloading
+              ? `下载中 ${downloadPercent}%`
+              : awaitingPermission
+                ? '继续安装'
+                : '立即下载更新'
+          }}
         </button>
       </view>
     </view>
@@ -83,6 +90,8 @@ const emit = defineEmits<{
 const downloading = ref(false)
 const downloadPercent = ref(0)
 const errorMsg = ref('')
+const awaitingPermission = ref(false)
+const permissionHint = ref('')
 
 watch(
   () => props.visible,
@@ -91,6 +100,8 @@ watch(
       errorMsg.value = ''
       if (!downloading.value) {
         downloadPercent.value = 0
+        awaitingPermission.value = false
+        permissionHint.value = ''
       }
     }
   },
@@ -122,12 +133,22 @@ function handleSkip(): void {
 async function handleUpdateNow(): Promise<void> {
   if (downloading.value || !props.release) return
   downloading.value = true
-  downloadPercent.value = 0
+  if (!awaitingPermission.value) {
+    downloadPercent.value = 0
+  }
   errorMsg.value = ''
+  permissionHint.value = ''
   try {
-    await startInAppUpdate(props.release, (pct) => {
+    const result = await startInAppUpdate(props.release, (pct) => {
       downloadPercent.value = pct
     })
+    if (result.needsPermission) {
+      awaitingPermission.value = true
+      permissionHint.value =
+        '安装包已下载完成。请先在系统设置中开启「允许安装未知来源应用」，返回后点击「继续安装」即可无缝升级。'
+      return
+    }
+    awaitingPermission.value = false
     uni.showToast({
       title: isNativeAndroidApp() ? '已调起系统安装器' : '已打开安装包下载链接',
       icon: 'success',
@@ -268,6 +289,15 @@ async function handleUpdateNow(): Promise<void> {
 .upd-progress-hint {
   font-size: 21rpx;
   color: $cfy-text-secondary;
+}
+
+.upd-perm-hint {
+  font-size: 23rpx;
+  color: $cfy-primary;
+  line-height: 1.5;
+  padding: 14rpx 16rpx;
+  border-radius: 14rpx;
+  background: $cfy-primary-soft;
 }
 
 .upd-error {
