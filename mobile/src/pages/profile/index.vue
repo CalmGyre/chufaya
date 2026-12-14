@@ -139,15 +139,6 @@
             </view>
           </view>
         </view>
-
-        <button
-          class="cfy-btn-danger logout-btn"
-          :loading="loggingOut"
-          :disabled="loggingOut"
-          @tap="confirmLogout"
-        >
-          {{ loggingOut ? '正在退出...' : '退出当前账号' }}
-        </button>
       </view>
     </PageState>
 
@@ -233,6 +224,17 @@
         </view>
       </template>
     </view>
+
+    <!-- 底部退出登录操作区 -->
+    <button
+      v-if="authStore.isLoggedIn"
+      class="cfy-btn-danger logout-btn"
+      :loading="loggingOut"
+      :disabled="loggingOut"
+      @tap="confirmLogout"
+    >
+      {{ loggingOut ? '正在退出...' : '退出当前账号' }}
+    </button>
 
     <!-- 星图海报弹窗 -->
     <FootprintPosterModal
@@ -1085,7 +1087,8 @@ onPullDownRefresh(async () => {
 }
 
 .logout-btn {
-  margin-top: 8rpx;
+  width: 100%;
+  margin-top: 4rpx;
 }
 
 .server-edit-block {
