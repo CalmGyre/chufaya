@@ -91,9 +91,10 @@ class PhotoWallService:
                 http_status=400,
             )
 
-        catalog = find_city_in_catalog(payload.city)
-        city = catalog.city if catalog and payload.city in catalog.aliases else payload.city
-        province = payload.province
+        clean_city = payload.city.strip()
+        catalog = find_city_in_catalog(clean_city)
+        city = catalog.city if catalog and clean_city in catalog.aliases else clean_city
+        province = (catalog.province if catalog else payload.province.strip()) or payload.province.strip()
 
         validated_coords: list[tuple[float | None, float | None]] = []
         first_valid_coord: tuple[float, float] | None = None
@@ -103,7 +104,7 @@ class PhotoWallService:
         for idx, item in enumerate(payload.photos):
             assert_user_owned_media_key(user_id, item.object_key)
             assert_user_owned_media_key(user_id, item.thumb_key)
-            if item.mime_type.lower() not in ALLOWED_IMAGE_MIMES:
+            if item.mime_type.strip().lower() not in ALLOWED_IMAGE_MIMES:
                 raise AppException(
                     code=ErrorCode.UNSUPPORTED_MEDIA_TYPE,
                     message=f"不支持的图片格式：{item.mime_type}",
@@ -179,6 +180,18 @@ class PhotoWallService:
             )
             footprint_id = fp.id
             city_auto_lit = newly_lit
+        else:
+            existing_fp_stmt = (
+                select(CityFootprint.id)
+                .where(
+                    CityFootprint.user_id == user_id,
+                    CityFootprint.city == city,
+                    CityFootprint.footprint_type == "visited",
+                    CityFootprint.deleted_at.is_(None),
+                )
+                .limit(1)
+            )
+            footprint_id = (await self.db.execute(existing_fp_stmt)).scalar_one_or_none()
 
         created_rows: list[CityPhotoWall] = []
         for idx, item in enumerate(payload.photos):

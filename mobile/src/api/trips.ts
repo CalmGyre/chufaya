@@ -3,6 +3,7 @@
  */
 
 import { http } from './http'
+import type { GuideDetailItem } from './guides'
 
 export type TripStatus = 'ongoing' | 'completed'
 export type TripCompanionType = 'solo' | 'couple' | 'friends' | 'family' | 'group'
@@ -122,4 +123,10 @@ export function addTripNode(tripId: number, payload: CreateTripNodePayload) {
 
 export function deleteTripNode(tripId: number, nodeId: number) {
   return http.delete<{ deleted_node_id: number }>(`/trips/${tripId}/nodes/${nodeId}`)
+}
+
+export function generateGuideFromTrip(tripId: number) {
+  return http.post<GuideDetailItem>(`/trips/${tripId}/generate-guide`, undefined, {
+    timeout: 30000,
+  })
 }

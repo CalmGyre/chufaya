@@ -144,6 +144,26 @@ const PACKING_TEMPLATES: Array<{
       { title: '备选亮色系穿搭衣物', category: '穿搭' },
     ],
   },
+  {
+    key: 'winter',
+    label: '❄️ 冬季/赏雪',
+    items: [
+      { title: '保暖羽绒服 & 抓绒内搭', category: '保暖' },
+      { title: '触屏手套 / 针织帽 / 围巾', category: '配件' },
+      { title: '防滑雪地靴 & 羊毛袜', category: '鞋袜' },
+      { title: '暖宝宝 & 相机防寒保暖套', category: '防寒' },
+    ],
+  },
+  {
+    key: 'roadtrip',
+    label: '🚗 自驾/露营',
+    items: [
+      { title: '驾驶证 / 行驶证 / 车载手机支架', category: '自驾' },
+      { title: '车载快充 & 偏光太阳镜', category: '车用' },
+      { title: '便携折叠椅 & 户外保温箱', category: '露营' },
+      { title: '强光头灯 / 营地灯 & 驱蚊液', category: '户外' },
+    ],
+  },
 ]
 
 const props = defineProps<{
@@ -194,7 +214,7 @@ function loadItems(): void {
 watch(
   () => props.visible,
   (open) => {
-    if (open && items.value.length === 0) {
+    if (open) {
       loadItems()
     }
   },

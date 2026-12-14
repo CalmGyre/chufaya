@@ -571,7 +571,15 @@ function toggleSpeechInput(): void {
     webkitSpeechRecognition?: new () => Record<string, unknown>
   }
   const SpeechCtor = g.SpeechRecognition || g.webkitSpeechRecognition
+  if (!SpeechCtor) {
+    uni.showToast({
+      title: '当前环境不支持实时麦克风，可直接输入或点示例',
+      icon: 'none',
+    })
+    return
+  }
 
+  const prefixText = voiceForm.transcript.trim()
   isListening.value = true
   voiceDuration.value = 1
   timerHandle = setInterval(() => {
@@ -580,14 +588,6 @@ function toggleSpeechInput(): void {
       stopSpeech()
     }
   }, 1000)
-
-  if (!SpeechCtor) {
-    uni.showToast({
-      title: '当前环境不支持实时麦克风，可直接输入或点示例',
-      icon: 'none',
-    })
-    return
-  }
 
   try {
     const rec = new SpeechCtor() as {
@@ -609,7 +609,7 @@ function toggleSpeechInput(): void {
         appended += event.results[i][0].transcript
       }
       if (appended) {
-        voiceForm.transcript = appended
+        voiceForm.transcript = prefixText ? `${prefixText}\n${appended}` : appended
       }
     }
     rec.onerror = () => stopSpeech()
@@ -867,7 +867,8 @@ onUnmounted(() => {
 
 .search-btn {
   height: 78rpx;
-  padding: 0 28rpx;
+  min-height: 78rpx;
+  padding: 0 26rpx;
   margin: 0;
 }
 
@@ -1006,8 +1007,8 @@ onUnmounted(() => {
   height: 84rpx;
   padding: 8rpx;
   border-radius: $cfy-radius-md;
-  background: rgba(3, 9, 20, 0.78);
-  border: 1.5rpx solid rgba(56, 189, 248, 0.2);
+  background: $cfy-bg-muted;
+  border: 1.5rpx solid $cfy-border;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8rpx;
@@ -1023,17 +1024,18 @@ onUnmounted(() => {
   color: $cfy-text-secondary;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.3) 0%, rgba(37, 99, 235, 0.42) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.48);
-    color: #ECFEFF;
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
 .preview-card {
   padding: 20rpx;
   border-radius: 20rpx;
-  background: rgba(6, 182, 212, 0.1);
-  border: 1rpx solid rgba(56, 189, 248, 0.32);
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
   display: flex;
   flex-direction: column;
   gap: 10rpx;
@@ -1050,7 +1052,7 @@ onUnmounted(() => {
   flex: 1;
   font-size: 26rpx;
   font-weight: 800;
-  color: #67E8F9;
+  color: $cfy-primary;
 }
 
 .preview-meta {
@@ -1070,7 +1072,15 @@ onUnmounted(() => {
 .modal-btn-row {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
+  align-items: center;
   gap: 16rpx;
+
+  button {
+    width: 100%;
+    height: 82rpx;
+    min-height: 82rpx;
+    margin: 0;
+  }
 }
 
 .ai-toggle-row {

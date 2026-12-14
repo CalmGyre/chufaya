@@ -267,7 +267,7 @@ class GuideShareResponse(BaseModel):
 class TranscribeAudioRequest(BaseModel):
     """云端语音转文字请求体（Base64 编码音频，跨端兼容 Uni-app）。"""
 
-    audio_base64: str = Field(..., min_length=16, description="Base64 编码的录音音频数据")
+    audio_base64: str = Field(..., min_length=16, max_length=28_000_000, description="Base64 编码的录音音频数据")
     filename: str = Field(default="voice.webm", max_length=120)
     mime_type: str = Field(default="audio/webm", max_length=64)
 

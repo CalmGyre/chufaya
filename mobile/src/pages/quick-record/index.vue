@@ -53,7 +53,7 @@
       @retry="loadThoughts"
       @action="handleEmptyAction"
     >
-      <view class="thought-list">
+      <view v-if="visibleItems.length > 0" class="thought-list">
         <view v-for="item in visibleItems" :key="item.footprint_id" class="cfy-card thought-card">
           <view class="thought-card__head">
             <view class="city-title-group">
@@ -70,6 +70,7 @@
               <view class="timeline-row__meta">
                 <text class="t-date">📅 {{ entry.visited_date || '旅途记忆' }}</text>
                 <text v-if="entry.mood" class="t-mood">{{ formatTagLabel(entry.mood) }}</text>
+                <text class="t-del" @tap="confirmDeleteThought(item, entry.id)">删除</text>
               </view>
               <text class="thought-text">“{{ entry.content }}”</text>
             </view>
@@ -84,6 +85,12 @@
             <text class="edit-btn" @tap="openAddModal(item)">✍️ 追加新感想</text>
           </view>
         </view>
+      </view>
+      <view v-else class="cfy-card filter-empty">
+        <text class="filter-empty__title">
+          {{ filter === 'written' ? '还没有写过城市感想' : '所有已点亮城市都已写满感想 ✨' }}
+        </text>
+        <text class="filter-empty__link" @tap="filter = 'all'">查看全部城市 ›</text>
       </view>
     </PageState>
 
@@ -134,6 +141,7 @@ import { computed, ref } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import {
   addCityThought,
+  deleteCityThought,
   fetchGlobalFootprints,
   type FootprintMarker,
   type ThoughtLogItem,
@@ -257,6 +265,29 @@ async function saveThought(): Promise<void> {
   }
 }
 
+function confirmDeleteThought(item: FootprintMarker, thoughtId: string): void {
+  if (saving.value) return
+  uni.showModal({
+    title: '删除感想',
+    content: `确定要删除「${normalizeCityShortKey(item.city)}」的这条旅途感想吗？`,
+    confirmColor: '#DC2626',
+    success: async (res) => {
+      if (!res.confirm || saving.value) return
+      saving.value = true
+      try {
+        const updated = await deleteCityThought(item.footprint_id, thoughtId)
+        item.note = updated.note
+        item.thought_logs = updated.thought_logs
+        uni.showToast({ title: '已删除该条感想', icon: 'none' })
+      } catch {
+        // 统一错误提示
+      } finally {
+        saving.value = false
+      }
+    },
+  })
+}
+
 function openCityPhotos(city: string): void {
   navigateTo(ROUTES.PHOTO_WALL, { query: { city: getBaseCityName(city) } })
 }
@@ -359,7 +390,8 @@ onPullDownRefresh(async () => {
   gap: 10rpx;
   padding: 6rpx;
   border-radius: $cfy-radius-pill;
-  background: rgba(4, 10, 21, 0.85);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .filter-tab {
@@ -371,10 +403,13 @@ onPullDownRefresh(async () => {
   font-size: 22rpx;
   font-weight: 600;
   color: $cfy-text-secondary;
+  white-space: nowrap;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.38) 100%);
-    color: #ECFEFF;
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
+    border: 1rpx solid rgba(56, 189, 248, 0.45);
+    color: $cfy-primary;
+    font-weight: 700;
   }
 }
 
@@ -438,7 +473,34 @@ onPullDownRefresh(async () => {
 
 .t-mood {
   font-size: 20rpx;
-  color: #FBBF24;
+  color: $cfy-warning;
+}
+
+.t-del {
+  margin-left: auto;
+  font-size: 21rpx;
+  color: $cfy-danger;
+  font-weight: 600;
+}
+
+.filter-empty {
+  text-align: center;
+  padding: 46rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.filter-empty__title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: $cfy-text-primary;
+}
+
+.filter-empty__link {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: $cfy-primary;
 }
 
 .thought-text {

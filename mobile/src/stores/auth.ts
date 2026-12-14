@@ -72,6 +72,16 @@ export const useAuthStore = defineStore('auth', () => {
     refresh_token: string
     user?: UserInfo | null
   }): void {
+    const prevUserId = userInfo.value?.id
+    const nextUserId = payload.user?.id
+    if (prevUserId && nextUserId && prevUserId !== nextUserId) {
+      try {
+        useTripStore().reset()
+        useUploadQueueStore().reset()
+      } catch {
+        // ignore
+      }
+    }
     setTokens(payload.access_token, payload.refresh_token)
     if (payload.user !== undefined) {
       setUserInfo(payload.user)

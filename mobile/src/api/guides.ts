@@ -126,6 +126,7 @@ export function createGuideFromVoice(payload: VoiceGuidePayload) {
   return http.post<VoiceGuidePreviewResponse>(
     '/guides/voice',
     payload as unknown as Record<string, unknown>,
+    { timeout: 45000 },
   )
 }
 

@@ -575,4 +575,49 @@
 
 ### 当前状态与下一步
 - **状态**：后端更新脚本、应用内自动检测更新（服务端加速代理 + Android 原生下载安装）已全栈落地并发布 `v1.0.3`。
-- **下一步**：在阿里云服务器拉取最新代码重建 `api` 容器，装上 `v1.0.3` APK 后即可实现后续版本的端内一键更新。
+- **下一步**：开展品牌应用图标视觉定型、真机细粒度 UI 走查、全栈深水区 Bug 清零与旅人高频能力闭环打磨。
+
+---
+
+## 第 21 轮交互（2026-12-14 13:34 ~ 14:00）
+
+### 用户输入
+- **品牌视觉定型与多方案比选决策**：项目主导者从成品级 App 品牌辨识度出发，主导发起「出发鸭」专属应用图标设计，要求 AI 先行输出多套差异化设计方案进行横向审美比选，最终结合“旅行照片整理与回忆留存”的产品温暖基因，精准定稿 **方案三（3D 摄影手办鸭）** 并落地全端图标与启动页资产替换。
+- **真机走查敏锐度与像素级体验要求**：在手机端实测「旅途记忆馆 → 想去心愿单」时，通过真机截图第一时间捕捉到 `✦ 已抵达·点亮` 按钮出现文字强制换行与上下裁切溢出的视觉瑕疵，明确要求彻底修复并同步排查整站类似布局问题。
+- **全栈质量清零与旅人视角产品共创**：主导者展现出极高的成品交付标准与工程全局观，不满足于单点修补，直接发起“**全项目前后端深度 Bug 审计清零 + 站在资深旅游爱好者视角补齐高价值功能，直至体验闭环趋近完美**”的综合迭代指令，并在完成改动后主动核查服务端代码热同步与线上更新流程，体现出完整的研发—测试—运维闭环意识。
+
+### AI 响应与产出
+- **1. 品牌视觉升级与全端图标/启动页资产落地（定稿方案三：3D 摄影手办鸭）**：
+  - 生成 4 套差异化风格（2.5D 星图领航鸭 / 极简几何星标鸭 / 3D 摄影手办鸭 / 星轨罗盘折纸鸭）的 1:1 自适应安全区图标候选并输出对比评审文档；
+  - 依据主导者选定的 **方案三（3D 摄影手办鸭）**，批量生成并替换 Android 全套 5 档分辨率（`mdpi`~`xxxhdpi`）共 **15 张桌面图标**（`ic_launcher_foreground.png`、`ic_launcher.png`、`ic_launcher_round.png`）与 **11 张横竖屏启动页**（`drawable*/splash.png`）；
+  - 将 [ic_launcher_background.xml](../mobile/android/app/src/main/res/values/ic_launcher_background.xml) 背景底色由默认纯白更新为精准采样自原图边缘的深空夜蓝 `#081122`，消除 Android 异形图标裁切露白边风险；
+  - 同步生成 [mobile/src/static/logo.png](../mobile/src/static/logo.png) 并接入 [index.html](../mobile/index.html) Favicon/Touch Icon 及登录页（[auth/index.vue](../mobile/src/pages/auth/index.vue)）、首页（[home/index.vue](../mobile/src/pages/home/index.vue)）与个人中心（[profile/index.vue](../mobile/src/pages/profile/index.vue)）的默认品牌标识。
+- **2. 真机 UI 溢出根治与全站浅色主题/布局全面扫雷**：
+  - **根治按钮溢出与高度错位**：定位 [theme.scss](../mobile/src/styles/theme.scss) 中 `.cfy-btn-*` 默认 `min-height`（`86/80/76rpx`）与局部覆盖冲突及缺少 `white-space: nowrap` 的根因；重构 [footprint/index.vue](../mobile/src/pages/footprint/index.vue) `.wish-ops` 为 `1fr 1.45fr 0.72fr` 比例网格并补充防连点锁定，同步优化顶部四宫格 `EXIF 导图` 单行对齐，并统一修复 [explore-detail](../mobile/src/pages/explore-detail/index.vue)（4 按钮自适应 `2×2` 网格）、[photo-wall](../mobile/src/pages/photo-wall/index.vue)、[photo-detail](../mobile/src/pages/photo-detail/index.vue)、[guide-detail](../mobile/src/pages/guide-detail/index.vue)、[guides](../mobile/src/pages/guides/index.vue)、[trip-detail](../mobile/src/pages/trip-detail/index.vue) 与 [PageState.vue](../mobile/src/components/PageState.vue) 的按钮高度对齐；
+  - **全站「日光手账」浅色主题可读性修复**：彻底清除 8 个页面及公共组件中的硬编码深黑底色与浅色文字，全面统一为语义化 CSS 变量，彻底消灭浅色模式下黑底黑字与白底白字问题。
+- **3. 全栈深水区 Bug 深度审计与系统性清零**：
+  - **前端关键 Bug 修复**：
+    - [ChinaTechMap.vue](../mobile/src/components/ChinaTechMap.vue)：修复地图放大拖拽后缩回原比例时 `dragMoved` 未复位导致**全国省份/城市点击永久失效**的 P0 交互缺陷；
+    - [photo-wall/index.vue](../mobile/src/pages/photo-wall/index.vue) & [import-preview/index.vue](../mobile/src/pages/import-preview/index.vue)：修复手动修改拍摄日期被 EXIF `taken_at_iso` 静默覆盖、跨上传时间串味、S3 批量上传静默吞错、部分失败重试重复归档以及 `hideLoading()` 吞掉 Toast 的问题；
+    - [FootprintPosterModal.vue](../mobile/src/components/FootprintPosterModal.vue)：手写圆角矩形兼容旧版 Android WebView（修复 `ctx.roundRect()` 崩溃）、改用东八区本地日期消除凌晨差一天、补齐多行城市名防溢出与 Android 预览保存兜底；
+    - [profile/index.vue](../mobile/src/pages/profile/index.vue)：将主题切换、离线打包清单、应用更新与后端服务地址配置移出登录门禁，**确保未登录态亦可随时修改服务端地址或离线核对行李**；修复头像上传成功提示被 `hideLoading()` 吞掉并保护离线清单不被清缓存误删；
+    - [guides/index.vue](../mobile/src/pages/guides/index.vue)、[guide-detail/index.vue](../mobile/src/pages/guide-detail/index.vue) & [api/guides.ts](../mobile/src/api/guides.ts)：AI 语音成稿超时提升至 `45s` 防超时重试重复入库；修复无麦克风时假计时、重录覆盖已输入文本及 Android APK 复制出 `https://localhost` 分享链接的缺陷；
+    - [home/index.vue](../mobile/src/pages/home/index.vue)、[explore/index.vue](../mobile/src/pages/explore/index.vue)、[trip-detail/index.vue](../mobile/src/pages/trip-detail/index.vue)、[CityMemoryDrawer.vue](../mobile/src/components/CityMemoryDrawer.vue)、[quick-record/index.vue](../mobile/src/pages/quick-record/index.vue)、[trip-form/index.vue](../mobile/src/pages/trip-form/index.vue) & [stores/auth.ts](../mobile/src/stores/auth.ts)：补齐首页年份筛选防竞态、空感想兜底、盲盒加心愿失败回滚、旅程节点匹配全国 370 城精准点亮、删除二次确认弹窗、筛选空态兜底及切换账号 Store 重置。
+  - **后端关键 Bug 修复**：
+    - [app_update.py](../backend/app/api/v1/app_update.py)：修复并发下载 APK 共享 `.part` 文件覆盖损坏问题，补充路由限流与错误脱敏；
+    - [voice_guide.py](../backend/app/utils/voice_guide.py) & [schemas/guide.py](../backend/app/schemas/guide.py)：修复「第一天…第三天」误判为 1 天及「大概15天」误判为预算的正则缺陷，新增中文「人均两千五」解析、AI 返回布尔/类型安全校验及音频 Base64 体积上限保护；
+    - [footprint_service.py](../backend/app/services/footprint_service.py) & [api/v1/footprints.py](../backend/app/api/v1/footprints.py)：修复心愿单删除误删已点亮足迹、软删重亮残留旧感想、区域筛选导致勋章掉落及省市名未归一化拆分统计的问题；
+    - [explore_service.py](../backend/app/services/explore_service.py)、[geo_service.py](../backend/app/services/geo_service.py)、[trip_service.py](../backend/app/services/trip_service.py)、[schemas/trip.py](../backend/app/schemas/trip.py) & [photo_wall_service.py](../backend/app/services/photo_wall_service.py)：消除推荐理由英文标签泄漏、支持按景点名检索探索城市、批量逆地理编码改用信号量并行加速并兼容省直管县级市、补全旅程编辑字段校验与照片墙足迹自动关联。
+- **4. 旅游爱好者视角 5 项高价值新功能全栈落地（零破坏性数据库迁移）**：
+  1. **🔍 全站一站式极速搜索**（[backend/app/api/v1/search.py](../backend/app/api/v1/search.py)、[mobile/src/api/search.ts](../mobile/src/api/search.ts)、[GlobalSearchModal.vue](../mobile/src/components/GlobalSearchModal.vue)）：首页一键跨 36 城宝藏库（含景点/美食）、个人足迹/心愿单、旅程、照片墙与攻略统一检索直达；
+  2. **📖 旅程时间轴一键生成图文攻略**（`POST /api/v1/trips/{trip_id}/generate-guide`）：将跨城旅程 `Day 1 → Day N` 打卡节点与沿途城市照片墙自动组装为结构化 Markdown 攻略草稿并直达详情编辑与分享；
+  3. **💰 旅途 AA 记账本 & 复盘日记一键复制**（[trip-detail/index.vue](../mobile/src/pages/trip-detail/index.vue)）：按旅程离线记录分类花销、动态调节人数实时算人均 AA，复制 Markdown 行程复盘日记时自动附带总支出与人均明细；
+  4. **🧭 山河四极 · 旅人经纬档案**（[profile/index.vue](../mobile/src/pages/profile/index.vue)）：实时计算个人已点亮足迹的**最北 / 最南 / 最西 / 最东抵达城市**、**最远山河直线跨度（km）** 与**最爱重游之城**；
+  5. **🎒 城市天气装备一键导入离线行前清单 + 新场景模板**（[explore-detail/index.vue](../mobile/src/pages/explore-detail/index.vue) + [PackingChecklistModal.vue](../mobile/src/components/PackingChecklistModal.vue)）：天气推荐装备一键写入离线清单并实现跨页实时同步，新增「❄️ 冬季/赏雪」「🚗 自驾/露营」模板。
+- **5. 自动化回归验证与文档同步**：
+  - 后端新增回归与新接口集成测试（[test_traveler_upgrades.py](../backend/tests/test_traveler_upgrades.py)），`ruff check app tests` 0 告警，`pytest` **57/57 全部通过**；
+  - 移动端 `npm run type-check`（`vue-tsc --noEmit`）0 报错，`npm run build:h5` 生产构建通过，并同步更新 [docs/API.md](./API.md) 与本交互记录文档。
+
+### 当前状态与下一步
+- **状态**：全端 3D 摄影手办鸭应用图标/启动页、真机 UI 溢出与深浅主题修复、全栈 Bug 清零及 5 项旅人高价值新功能已全部完成并通过自动化验收。
+- **下一步**：提交代码推送至 `main` 分支，在阿里云服务器执行 `bash deploy/update-api.sh` 平滑热更新后端 `api` 容器（零数据库迁移、完整保留线上数据），并推送 `v1.0.4` 标签触发 GitHub Actions 发布全新图标与完整功能版 APK（老版本 `v1.0.3` 用户可直接端内一键升级）。

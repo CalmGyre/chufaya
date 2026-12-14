@@ -360,8 +360,8 @@ onLoad((query) => {
   gap: 14rpx;
   padding: 18rpx 20rpx;
   border-radius: 20rpx;
-  background: rgba(4, 10, 21, 0.68);
-  border: 1rpx solid rgba(56, 189, 248, 0.14);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .meta-row {
@@ -414,9 +414,15 @@ onLoad((query) => {
 }
 
 .action-btn {
-  height: 82rpx;
+  width: 100%;
+  min-width: 0;
+  height: 80rpx;
+  min-height: 80rpx;
+  line-height: 1.1;
   padding: 0 12rpx;
-  font-size: 26rpx;
+  font-size: 25rpx;
+  white-space: nowrap;
+  margin: 0;
 }
 
 .form-field {

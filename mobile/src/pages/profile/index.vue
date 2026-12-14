@@ -5,12 +5,10 @@
       <view class="user-row">
         <view class="avatar-circle" @tap="handleAvatarTap">
           <image
-            v-if="authStore.isLoggedIn && authStore.userInfo?.avatar_url"
-            :src="authStore.userInfo.avatar_url"
+            :src="authStore.isLoggedIn && authStore.userInfo?.avatar_url ? authStore.userInfo.avatar_url : '/static/logo.png'"
             mode="aspectFill"
             class="avatar-img"
           />
-          <text v-else class="avatar-duck">🐥</text>
           <view v-if="authStore.isLoggedIn" class="avatar-badge">
             <text class="avatar-badge__text">{{ uploadingAvatar ? '...' : '📷' }}</text>
           </view>
@@ -80,6 +78,44 @@
           </view>
         </view>
 
+        <!-- 🧭 山河四极 · 旅人经纬档案（自动由已点亮城市实时计算） -->
+        <view v-if="travelExtremes" class="cfy-card extremes-card">
+          <view class="card-head-row">
+            <text class="card-title">🧭 山河四极 · 经纬档案</text>
+            <text v-if="travelExtremes.maxSpanKm > 0" class="cfy-tag cfy-tag--accent">
+              最远跨度 {{ travelExtremes.maxSpanKm }} km
+            </text>
+          </view>
+          <view class="extremes-grid">
+            <view class="extreme-cell">
+              <text class="extreme-dir">⬆ 最北抵达</text>
+              <text class="extreme-city">{{ travelExtremes.north.name }}</text>
+              <text class="extreme-coord">{{ travelExtremes.north.lat.toFixed(1) }}°N</text>
+            </view>
+            <view class="extreme-cell">
+              <text class="extreme-dir">⬇ 最南抵达</text>
+              <text class="extreme-city">{{ travelExtremes.south.name }}</text>
+              <text class="extreme-coord">{{ travelExtremes.south.lat.toFixed(1) }}°N</text>
+            </view>
+            <view class="extreme-cell">
+              <text class="extreme-dir">⬅ 最西抵达</text>
+              <text class="extreme-city">{{ travelExtremes.west.name }}</text>
+              <text class="extreme-coord">{{ travelExtremes.west.lng.toFixed(1) }}°E</text>
+            </view>
+            <view class="extreme-cell">
+              <text class="extreme-dir">➡ 最东抵达</text>
+              <text class="extreme-city">{{ travelExtremes.east.name }}</text>
+              <text class="extreme-coord">{{ travelExtremes.east.lng.toFixed(1) }}°E</text>
+            </view>
+          </view>
+          <view v-if="travelExtremes.mostVisited" class="revisit-strip">
+            <text class="revisit-strip__lbl">💛 最爱重游之城</text>
+            <text class="revisit-strip__val">
+              {{ travelExtremes.mostVisited.name }}（已打卡 {{ travelExtremes.mostVisited.visits }} 次）
+            </text>
+          </view>
+        </view>
+
         <!-- 🏆 出发鸭旅行成就勋章墙（10 枚趣味徽章） -->
         <view class="cfy-card badge-card">
           <view class="card-head-row">
@@ -104,89 +140,6 @@
           </view>
         </view>
 
-        <!-- 个性化体验与主题切换 -->
-        <view class="cfy-card menu-card">
-          <text class="card-title">个性与偏好</text>
-          <view class="menu-row" @tap="themeStore.toggleTheme()">
-            <text class="menu-label">🎨 外观主题模式</text>
-            <text class="cfy-tag cfy-tag--accent">
-              {{ themeStore.isLight ? '☀ 日光手账（点此切暗色）' : '🌌 深空星图（点此切浅色）' }}
-            </text>
-          </view>
-          <view class="menu-row" @tap="showPackingModal = true">
-            <text class="menu-label">🎒 行前打包清单（离线可用）</text>
-            <text class="menu-val">核对行李物品 ›</text>
-          </view>
-          <view class="menu-row" @tap="go(ROUTES.IMPORT_PREVIEW)">
-            <text class="menu-label">📷 EXIF 批量智能导图</text>
-            <text class="menu-val">一键整理相册 ›</text>
-          </view>
-          <view class="menu-row" @tap="go(ROUTES.QUICK_RECORD)">
-            <text class="menu-label">💭 旅途感想时间轴</text>
-            <text class="menu-val">查看全部心迹 ›</text>
-          </view>
-          <view class="menu-row" @tap="checkAppUpdate">
-            <text class="menu-label">🚀 检查应用更新</text>
-            <text
-              class="cfy-tag"
-              :class="latestRelease?.has_update ? 'cfy-tag--warning' : 'cfy-tag--muted'"
-            >
-              {{
-                checkingUpdate
-                  ? '检测中...'
-                  : latestRelease?.has_update
-                    ? `发现新版 ${latestRelease.tag_name}`
-                    : `当前 v${currentAppVersion}`
-              }}
-            </text>
-          </view>
-        </view>
-
-        <!-- 折叠式系统与开发者诊断区（日常不打扰旅人视野） -->
-        <view class="cfy-card menu-card">
-          <view class="card-head-row" @tap="showSystemDiag = !showSystemDiag">
-            <text class="card-title">⚙ 系统与同步设置</text>
-            <text class="menu-val">{{ showSystemDiag ? '收起 ▴' : '展开 ▾' }}</text>
-          </view>
-
-          <template v-if="showSystemDiag">
-            <view class="menu-row server-edit-block">
-              <view class="server-edit-head">
-                <text class="menu-label">后端服务地址</text>
-                <text class="server-reset-link" @tap="resetServerUrl">恢复默认</text>
-              </view>
-              <text class="server-url-preview">{{ activeApiBaseUrl }}</text>
-              <view class="server-edit-row">
-                <input
-                  v-model="serverOriginInput"
-                  class="cfy-input server-edit-input"
-                  placeholder="http://192.168.x.x:8000"
-                />
-                <text class="server-save-pill" @tap="saveServerUrl">保存</text>
-              </view>
-            </view>
-            <view class="menu-row">
-              <text class="menu-label">上传队列状态</text>
-              <text class="menu-val">
-                待传 {{ uploadQueueStore.pendingCount }} · 失败 {{ uploadQueueStore.failedCount }}
-              </text>
-            </view>
-            <view class="menu-row" @tap="checkBackend">
-              <text class="menu-label">云端服务连通状态</text>
-              <text
-                class="cfy-tag"
-                :class="health?.status === 'ok' ? 'cfy-tag--success' : 'cfy-tag--warning'"
-              >
-                {{ healthLabel }}
-              </text>
-            </view>
-            <view class="menu-row" @tap="clearCache">
-              <text class="menu-label">清理本地非登录缓存</text>
-              <text class="menu-val">一键清理 ›</text>
-            </view>
-          </template>
-        </view>
-
         <button
           class="cfy-btn-danger logout-btn"
           :loading="loggingOut"
@@ -197,6 +150,89 @@
         </button>
       </view>
     </PageState>
+
+    <!-- 个性化体验与主题切换（未登录态亦可随时切换主题、离线打包、检查更新与配置后端地址） -->
+    <view class="cfy-card menu-card">
+      <text class="card-title">个性与偏好</text>
+      <view class="menu-row" @tap="themeStore.toggleTheme()">
+        <text class="menu-label">🎨 外观主题模式</text>
+        <text class="cfy-tag cfy-tag--accent">
+          {{ themeStore.isLight ? '☀ 日光手账' : '🌌 深空星图' }}
+        </text>
+      </view>
+      <view class="menu-row" @tap="showPackingModal = true">
+        <text class="menu-label">🎒 行前打包清单（离线可用）</text>
+        <text class="menu-val">核对行李物品 ›</text>
+      </view>
+      <view v-if="authStore.isLoggedIn" class="menu-row" @tap="go(ROUTES.IMPORT_PREVIEW)">
+        <text class="menu-label">📷 EXIF 批量智能导图</text>
+        <text class="menu-val">一键整理相册 ›</text>
+      </view>
+      <view v-if="authStore.isLoggedIn" class="menu-row" @tap="go(ROUTES.QUICK_RECORD)">
+        <text class="menu-label">💭 旅途感想时间轴</text>
+        <text class="menu-val">查看全部心迹 ›</text>
+      </view>
+      <view class="menu-row" @tap="checkAppUpdate">
+        <text class="menu-label">🚀 检查应用更新</text>
+        <text
+          class="cfy-tag"
+          :class="latestRelease?.has_update ? 'cfy-tag--warning' : 'cfy-tag--muted'"
+        >
+          {{
+            checkingUpdate
+              ? '检测中...'
+              : latestRelease?.has_update
+                ? `发现新版 ${latestRelease.tag_name}`
+                : `当前 v${currentAppVersion}`
+          }}
+        </text>
+      </view>
+    </view>
+
+    <!-- 折叠式系统与开发者诊断区（登录前后均可修改后端服务地址） -->
+    <view class="cfy-card menu-card">
+      <view class="card-head-row" @tap="showSystemDiag = !showSystemDiag">
+        <text class="card-title">⚙ 系统与同步设置</text>
+        <text class="menu-val">{{ showSystemDiag ? '收起 ▴' : '展开 ▾' }}</text>
+      </view>
+
+      <template v-if="showSystemDiag">
+        <view class="menu-row server-edit-block">
+          <view class="server-edit-head">
+            <text class="menu-label">后端服务地址</text>
+            <text class="server-reset-link" @tap="resetServerUrl">恢复默认</text>
+          </view>
+          <text class="server-url-preview">{{ activeApiBaseUrl }}</text>
+          <view class="server-edit-row">
+            <input
+              v-model="serverOriginInput"
+              class="cfy-input server-edit-input"
+              placeholder="http://192.168.x.x:8000"
+            />
+            <text class="server-save-pill" @tap="saveServerUrl">保存</text>
+          </view>
+        </view>
+        <view class="menu-row">
+          <text class="menu-label">上传队列状态</text>
+          <text class="menu-val">
+            待传 {{ uploadQueueStore.pendingCount }} · 失败 {{ uploadQueueStore.failedCount }}
+          </text>
+        </view>
+        <view class="menu-row" @tap="checkBackend">
+          <text class="menu-label">云端服务连通状态</text>
+          <text
+            class="cfy-tag"
+            :class="health?.status === 'ok' ? 'cfy-tag--success' : 'cfy-tag--warning'"
+          >
+            {{ healthLabel }}
+          </text>
+        </view>
+        <view class="menu-row" @tap="clearCache">
+          <text class="menu-label">清理本地非登录缓存</text>
+          <text class="menu-val">一键清理 ›</text>
+        </view>
+      </template>
+    </view>
 
     <!-- 星图海报弹窗 -->
     <FootprintPosterModal
@@ -293,6 +329,7 @@ import {
 } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
 import { useUploadQueueStore } from '@/stores/uploadQueue'
+import { normalizeCityShortKey } from '@/utils/chinaLocations'
 import { prepareImageVariant, validateSelectedImage, type SelectedImageFileLike } from '@/utils/compress'
 import { extractErrorMessage, isAuthError } from '@/utils/constants'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
@@ -344,6 +381,53 @@ const stats = reactive({
 
 const displayName = computed(() => authStore.userInfo?.nickname || authStore.userInfo?.account || '出发鸭旅人')
 const unlockedBadgeCount = computed(() => achievements.value.filter((a) => a.unlocked).length)
+
+function haversineKm(lng1: number, lat1: number, lng2: number, lat2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+const travelExtremes = computed(() => {
+  const list = markers.value
+  if (list.length === 0) return null
+  let north = list[0]
+  let south = list[0]
+  let west = list[0]
+  let east = list[0]
+  let mostVisited = list[0]
+  for (const m of list) {
+    if (m.lat > north.lat) north = m
+    if (m.lat < south.lat) south = m
+    if (m.lng < west.lng) west = m
+    if (m.lng > east.lng) east = m
+    if (m.visit_count > mostVisited.visit_count) mostVisited = m
+  }
+  let maxSpanKm = 0
+  if (list.length >= 2) {
+    for (let i = 0; i < list.length; i += 1) {
+      for (let j = i + 1; j < list.length; j += 1) {
+        const d = haversineKm(list[i].lng, list[i].lat, list[j].lng, list[j].lat)
+        if (d > maxSpanKm) maxSpanKm = d
+      }
+    }
+  }
+  return {
+    north: { name: normalizeCityShortKey(north.city), lat: north.lat },
+    south: { name: normalizeCityShortKey(south.city), lat: south.lat },
+    west: { name: normalizeCityShortKey(west.city), lng: west.lng },
+    east: { name: normalizeCityShortKey(east.city), lng: east.lng },
+    maxSpanKm: Math.round(maxSpanKm),
+    mostVisited:
+      mostVisited.visit_count >= 2
+        ? { name: normalizeCityShortKey(mostVisited.city), visits: mostVisited.visit_count }
+        : null,
+  }
+})
 
 const maskedAccount = computed(() => {
   const acc = authStore.userInfo?.account || ''
@@ -474,6 +558,7 @@ function handleAvatarTap(): void {
 
 async function handleChangeAvatar(): Promise<void> {
   if (uploadingAvatar.value) return
+  let loadingShown = false
   try {
     const chooseRes = await new Promise<UniApp.ChooseImageSuccessCallbackResult>((resolve, reject) => {
       uni.chooseImage({
@@ -497,6 +582,7 @@ async function handleChangeAvatar(): Promise<void> {
 
     uploadingAvatar.value = true
     uni.showLoading({ title: '上传头像中...', mask: true })
+    loadingShown = true
     const variant = await prepareImageVariant(validated.meta, { maxEdge: 640, quality: 85 })
     const presignRes = await requestMediaPresign({
       scene: 'avatar',
@@ -516,8 +602,16 @@ async function handleChangeAvatar(): Promise<void> {
     await uploadVariantToPresignedUrl(item.upload_url, variant)
     const updatedUser = await updateUserProfile({ avatar_key: item.object_key })
     authStore.setUserInfo(updatedUser)
+    if (loadingShown) {
+      uni.hideLoading()
+      loadingShown = false
+    }
     uni.showToast({ title: '头像已更新', icon: 'success' })
   } catch (err) {
+    if (loadingShown) {
+      uni.hideLoading()
+      loadingShown = false
+    }
     const msg =
       err && typeof err === 'object' && 'errMsg' in err
         ? String((err as { errMsg?: unknown }).errMsg ?? '')
@@ -530,7 +624,7 @@ async function handleChangeAvatar(): Promise<void> {
     }
   } finally {
     uploadingAvatar.value = false
-    uni.hideLoading()
+    if (loadingShown) uni.hideLoading()
   }
 }
 
@@ -571,6 +665,7 @@ function clearCache(): void {
     REFRESH_TOKEN_KEY,
     USER_INFO_KEY,
     'chufaya_theme_mode',
+    'chufaya_packing_checklist_v1',
     SERVER_ORIGIN_STORAGE_KEY,
   ])
   try {
@@ -696,6 +791,68 @@ onPullDownRefresh(async () => {
   display: flex;
   flex-direction: column;
   gap: 22rpx;
+}
+
+.extremes-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.extremes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12rpx;
+}
+
+.extreme-cell {
+  padding: 16rpx;
+  border-radius: 18rpx;
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border-subtle;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.extreme-dir {
+  font-size: 20rpx;
+  color: $cfy-text-muted;
+  font-weight: 600;
+}
+
+.extreme-city {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: $cfy-text-primary;
+}
+
+.extreme-coord {
+  font-size: 20rpx;
+  color: $cfy-primary;
+  font-variant-numeric: tabular-nums;
+}
+
+.revisit-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12rpx 16rpx;
+  border-radius: 14rpx;
+  background: $cfy-warm-soft;
+  border: 1rpx solid rgba(251, 191, 36, 0.3);
+}
+
+.revisit-strip__lbl {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: $cfy-warning;
+}
+
+.revisit-strip__val {
+  font-size: 23rpx;
+  font-weight: 800;
+  color: $cfy-text-primary;
 }
 
 .user-hero {

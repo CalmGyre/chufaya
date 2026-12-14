@@ -414,7 +414,7 @@ const emit = defineEmits<{
 const scale = ref(1)
 const translateX = ref(0)
 const translateY = ref(0)
-let isDragging = false
+const isDragging = ref(false)
 let dragMoved = false
 let startX = 0
 let startY = 0
@@ -426,7 +426,7 @@ let pinchStartScale = 1
 const transformStyle = computed(() => ({
   transform: `translate(${translateX.value}px, ${translateY.value}px) scale(${scale.value})`,
   transformOrigin: '50% 50%',
-  transition: isDragging ? 'none' : 'transform 0.22s ease-out',
+  transition: isDragging.value ? 'none' : 'transform 0.22s ease-out',
 }))
 
 function clampTransform(nextScale: number, nextX: number, nextY: number): void {
@@ -454,6 +454,8 @@ function resetTransform(): void {
   scale.value = 1
   translateX.value = 0
   translateY.value = 0
+  isDragging.value = false
+  dragMoved = false
 }
 
 function onWheel(e: WheelEvent): void {
@@ -462,9 +464,9 @@ function onWheel(e: WheelEvent): void {
 }
 
 function onMouseDown(e: MouseEvent): void {
-  if (scale.value <= 1.02) return
-  isDragging = true
   dragMoved = false
+  if (scale.value <= 1.02) return
+  isDragging.value = true
   startX = e.clientX
   startY = e.clientY
   startTx = translateX.value
@@ -472,7 +474,7 @@ function onMouseDown(e: MouseEvent): void {
 }
 
 function onMouseMove(e: MouseEvent): void {
-  if (!isDragging) return
+  if (!isDragging.value) return
   const dx = e.clientX - startX
   const dy = e.clientY - startY
   if (Math.hypot(dx, dy) > 4) dragMoved = true
@@ -480,18 +482,23 @@ function onMouseMove(e: MouseEvent): void {
 }
 
 function onMouseUp(): void {
-  isDragging = false
+  isDragging.value = false
+  if (dragMoved) {
+    setTimeout(() => {
+      dragMoved = false
+    }, 60)
+  }
 }
 
 function onTouchStart(e: TouchEvent): void {
+  dragMoved = false
   if (e.touches.length === 2) {
-    isDragging = true
+    isDragging.value = true
     const [t1, t2] = [e.touches[0], e.touches[1]]
     pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)
     pinchStartScale = scale.value
   } else if (e.touches.length === 1 && scale.value > 1.02) {
-    isDragging = true
-    dragMoved = false
+    isDragging.value = true
     startX = e.touches[0].clientX
     startY = e.touches[0].clientY
     startTx = translateX.value
@@ -501,10 +508,13 @@ function onTouchStart(e: TouchEvent): void {
 
 function onTouchMove(e: TouchEvent): void {
   if (e.touches.length === 2 && pinchStartDist > 0) {
+    e.preventDefault?.()
+    dragMoved = true
     const [t1, t2] = [e.touches[0], e.touches[1]]
     const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)
     clampTransform(pinchStartScale * (dist / pinchStartDist), translateX.value, translateY.value)
-  } else if (e.touches.length === 1 && isDragging && scale.value > 1.02) {
+  } else if (e.touches.length === 1 && isDragging.value && scale.value > 1.02) {
+    e.preventDefault?.()
     const dx = e.touches[0].clientX - startX
     const dy = e.touches[0].clientY - startY
     if (Math.hypot(dx, dy) > 4) dragMoved = true
@@ -513,8 +523,13 @@ function onTouchMove(e: TouchEvent): void {
 }
 
 function onTouchEnd(): void {
-  isDragging = false
+  isDragging.value = false
   pinchStartDist = 0
+  if (dragMoved) {
+    setTimeout(() => {
+      dragMoved = false
+    }, 60)
+  }
 }
 
 // ==================== 时间轴点亮回放动画 ====================

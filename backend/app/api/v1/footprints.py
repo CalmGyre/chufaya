@@ -94,7 +94,7 @@ async def remove_wishlist_city(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[FootprintService, Depends(_get_footprint_service)],
 ) -> ApiResponse[DeleteFootprintResponse]:
-    data = await service.delete_footprint(current_user.id, footprint_id)
+    data = await service.delete_footprint(current_user.id, footprint_id, expected_type="wishlist")
     return success_response(data=data, request_id=getattr(request.state, "request_id", None))
 
 

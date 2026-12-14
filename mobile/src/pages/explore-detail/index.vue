@@ -134,7 +134,16 @@
             </text>
           </view>
 
-          <text class="section-title section-gap">🎒 建议携带装备</text>
+          <view class="pack-head-row section-gap">
+            <text class="section-title">🎒 建议携带装备</text>
+            <text
+              v-if="packingList.length > 0"
+              class="import-pack-link"
+              @tap="importPackingToChecklist"
+            >
+              ＋ 加入行前清单
+            </text>
+          </view>
           <view class="pill-wrap">
             <text v-for="item in packingList" :key="item" class="cfy-tag cfy-tag--muted">
               ✓ {{ item }}
@@ -150,7 +159,10 @@
         </view>
 
         <!-- 底部联动快捷操作 -->
-        <view class="footer-ops cfy-safe-bottom">
+        <view
+          class="footer-ops cfy-safe-bottom"
+          :class="{ 'footer-ops--four': !detail.city_info.is_lit && !detail.city_info.is_wishlist }"
+        >
           <button
             v-if="!detail.city_info.is_lit && !detail.city_info.is_wishlist"
             class="cfy-btn-secondary op-btn"
@@ -340,7 +352,44 @@ async function refreshWeather(): Promise<void> {
   }
 }
 
+function importPackingToChecklist(): void {
+  if (!detail.value || packingList.value.length === 0) return
+  const STORAGE_KEY = 'chufaya_packing_checklist_v1'
+  const cityLabel = detail.value.city_info.city.replace(/市$/, '')
+  try {
+    const raw = uni.getStorageSync(STORAGE_KEY)
+    const existing: Array<{ id: string; title: string; category: string; checked: boolean }> =
+      typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : []
+    const existingSet = new Set(existing.map((it) => it.title.trim()))
+    let added = 0
+    packingList.value.forEach((entry, idx) => {
+      const title = entry.trim()
+      if (title && !existingSet.has(title)) {
+        existing.push({
+          id: `pack_city_${Date.now()}_${idx}`,
+          title,
+          category: `${cityLabel}行前`,
+          checked: false,
+        })
+        existingSet.add(title)
+        added += 1
+      }
+    })
+    uni.setStorageSync(STORAGE_KEY, JSON.stringify(existing))
+    uni.showToast({
+      title: added > 0 ? `已将 ${added} 项装备加入行前清单` : '这些装备已在你的行前清单中',
+      icon: added > 0 ? 'success' : 'none',
+    })
+  } catch {
+    uni.showToast({ title: '写入行前清单失败，请重试', icon: 'none' })
+  }
+}
+
 async function handleLightCity(): Promise<void> {
+  if (!authStore.isLoggedIn) {
+    navigateTo(ROUTES.AUTH)
+    return
+  }
   if (!detail.value || lighting.value) return
   lighting.value = true
   try {
@@ -597,8 +646,8 @@ onLoad((query) => {
 .spot-item {
   padding: 20rpx;
   border-radius: 20rpx;
-  background: rgba(4, 10, 21, 0.68);
-  border: 1rpx solid rgba(56, 189, 248, 0.15);
+  background: var(--cfy-bg-muted);
+  border: 1rpx solid var(--cfy-border);
   display: flex;
   flex-direction: column;
   gap: 10rpx;
@@ -659,9 +708,27 @@ onLoad((query) => {
 .nav-link {
   padding: 6rpx 16rpx;
   border-radius: 999rpx;
-  background: rgba(6, 182, 212, 0.16);
-  border: 1rpx solid rgba(34, 211, 238, 0.42);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
+  color: $cfy-primary;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pack-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.import-pack-link {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
+  color: $cfy-primary;
   font-size: 21rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -676,9 +743,9 @@ onLoad((query) => {
 .food-pill {
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  background: rgba(6, 182, 212, 0.15);
-  border: 1rpx solid rgba(34, 211, 238, 0.32);
-  color: #67E8F9;
+  background: $cfy-primary-soft;
+  border: 1rpx solid $cfy-border;
+  color: $cfy-primary;
   font-size: 23rpx;
   font-weight: 600;
 }
@@ -699,11 +766,21 @@ onLoad((query) => {
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr;
   gap: 14rpx;
+
+  &--four {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .op-btn {
-  height: 82rpx;
-  padding: 0 12rpx;
+  width: 100%;
+  min-width: 0;
+  height: 80rpx;
+  min-height: 80rpx;
+  line-height: 1.1;
+  padding: 0 14rpx;
   font-size: 25rpx;
+  white-space: nowrap;
+  margin: 0;
 }
 </style>

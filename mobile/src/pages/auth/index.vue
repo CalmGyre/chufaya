@@ -8,7 +8,7 @@
 
     <view class="auth-hero">
       <view class="brand-mark">
-        <text class="brand-mark__text">鸭</text>
+        <image src="/static/logo.png" mode="aspectFill" class="brand-mark__img" />
       </view>
       <text class="auth-logo">出发鸭</text>
       <text class="auth-slogan">点亮每一座到访城市，留存有温度的旅行记忆</text>
@@ -51,6 +51,8 @@
             :password="!showPassword"
             maxlength="32"
             placeholder="8~32 位登录密码"
+            confirm-type="done"
+            @confirm="handleSubmit"
           />
           <text class="toggle-pwd" @tap="showPassword = !showPassword">
             {{ showPassword ? '隐藏' : '显示' }}
@@ -220,7 +222,6 @@ function goHome(): void {
   display: flex;
   flex-direction: column;
   gap: 32rpx;
-  background: radial-gradient(circle at 50% 0%, #0E2340 0%, #050B16 48%, #030712 100%);
 }
 
 .auth-top-bar {
@@ -235,11 +236,11 @@ function goHome(): void {
   align-items: center;
   padding: 10rpx 24rpx;
   border-radius: $cfy-radius-pill;
-  background: rgba(15, 29, 49, 0.8);
-  border: 1rpx solid rgba(56, 189, 248, 0.24);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
   font-size: 24rpx;
   font-weight: 600;
-  color: #CBD5E1;
+  color: $cfy-text-secondary;
 }
 
 .auth-hero {
@@ -251,34 +252,36 @@ function goHome(): void {
 }
 
 .brand-mark {
-  width: 112rpx;
-  height: 112rpx;
+  width: 128rpx;
+  height: 128rpx;
   border-radius: 34rpx;
-  background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
+  background: #081122;
+  border: 2rpx solid rgba(103, 232, 249, 0.45);
   box-shadow:
-    0 12rpx 36rpx rgba(6, 182, 212, 0.42),
-    inset 0 2rpx 0 rgba(255, 255, 255, 0.25);
+    0 12rpx 36rpx rgba(6, 182, 212, 0.36),
+    inset 0 2rpx 0 rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
-.brand-mark__text {
-  font-size: 52rpx;
-  font-weight: 800;
-  color: #FFFFFF;
+.brand-mark__img {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .auth-logo {
   font-size: 48rpx;
   font-weight: 800;
-  color: #F8FAFC;
+  color: $cfy-text-primary;
   letter-spacing: 2rpx;
 }
 
 .auth-slogan {
   font-size: 24rpx;
-  color: #94A3B8;
+  color: $cfy-text-secondary;
   text-align: center;
 }
 
@@ -294,8 +297,8 @@ function goHome(): void {
   grid-template-columns: repeat(2, 1fr);
   padding: 8rpx;
   border-radius: $cfy-radius-pill;
-  background: rgba(4, 10, 21, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .mode-tab {
@@ -310,10 +313,11 @@ function goHome(): void {
   transition: all 0.2s ease;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.38) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.48);
-    color: #ECFEFF;
-    box-shadow: 0 4rpx 16rpx rgba(6, 182, 212, 0.2);
+    color: $cfy-primary;
+    font-weight: 700;
+    box-shadow: 0 4rpx 16rpx rgba(6, 182, 212, 0.16);
   }
 }
 
@@ -359,8 +363,8 @@ function goHome(): void {
   width: 34rpx;
   height: 34rpx;
   border-radius: 10rpx;
-  border: 2rpx solid rgba(56, 189, 248, 0.35);
-  background: rgba(3, 9, 20, 0.8);
+  border: 2rpx solid $cfy-border;
+  background: $cfy-bg-input;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -266,7 +266,7 @@
 
           <view class="form-field">
             <text class="field-label">拍摄日期（选图自动提取 EXIF，支持手动修改）</text>
-            <picker mode="date" :value="archiveForm.taken_date" @change="(e: any) => (archiveForm.taken_date = e.detail.value)">
+            <picker mode="date" :value="archiveForm.taken_date" @change="onArchiveDateChange">
               <view class="cfy-input">{{ archiveForm.taken_date || '选择拍摄日期' }}</view>
             </picker>
           </view>
@@ -356,6 +356,7 @@ import {
   type ValidatedImageMeta,
 } from '@/utils/compress'
 import {
+  findCityShape,
   getLandmarksForCity,
   normalizeCityShortKey,
   resolvePreciseCoord,
@@ -547,6 +548,11 @@ function pickArchiveLandmark(spot: LandmarkSpotEntry): void {
   archiveForm.lat = spot.lat
 }
 
+function onArchiveDateChange(e: { detail: { value: string } }): void {
+  archiveForm.taken_date = e.detail.value
+  archiveForm.taken_at_iso = ''
+}
+
 function openArchiveModal(): void {
   if (!authStore.isLoggedIn) {
     navigateTo(ROUTES.AUTH)
@@ -554,14 +560,24 @@ function openArchiveModal(): void {
   }
   selectedImage.value = null
   archiveForm.object_key = ''
+  archiveForm.taken_date = getTodayDateString()
+  archiveForm.taken_at_iso = ''
   if (activeCityFilter.value) {
     const matched = PRESET_CHINA_CITIES.find((c) => c.city === activeCityFilter.value)
     if (matched) {
       pickPresetCity(matched)
     } else {
-      archiveForm.city = activeCityFilter.value
-      archiveForm.lng = null
-      archiveForm.lat = null
+      const shape = findCityShape(activeCityFilter.value)
+      if (shape) {
+        archiveForm.province = shape.province
+        archiveForm.city = shape.name
+        archiveForm.lng = shape.lng
+        archiveForm.lat = shape.lat
+      } else {
+        archiveForm.city = activeCityFilter.value
+        archiveForm.lng = null
+        archiveForm.lat = null
+      }
     }
   }
   showArchiveModal.value = true
@@ -839,10 +855,13 @@ onPullDownRefresh(async () => {
 }
 
 .upload-btn {
-  height: 70rpx;
-  padding: 0 24rpx;
+  height: 68rpx;
+  min-height: 68rpx;
+  line-height: 1.1;
+  padding: 0 22rpx;
   margin: 0;
-  font-size: 25rpx;
+  font-size: 23rpx;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -851,8 +870,8 @@ onPullDownRefresh(async () => {
   grid-template-columns: repeat(2, 1fr);
   padding: 6rpx;
   border-radius: $cfy-radius-pill;
-  background: rgba(4, 10, 21, 0.85);
-  border: 1rpx solid rgba(56, 189, 248, 0.16);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .view-tab {
@@ -867,10 +886,11 @@ onPullDownRefresh(async () => {
   transition: all 0.2s ease;
 
   &.active {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(37, 99, 235, 0.38) 100%);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
     border: 1rpx solid rgba(56, 189, 248, 0.48);
-    color: #ECFEFF;
-    box-shadow: 0 4rpx 16rpx rgba(6, 182, 212, 0.2);
+    color: $cfy-primary;
+    font-weight: 700;
+    box-shadow: 0 4rpx 16rpx rgba(6, 182, 212, 0.16);
   }
 }
 
@@ -1052,7 +1072,7 @@ onPullDownRefresh(async () => {
 .upload-dropzone__title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #67E8F9;
+  color: $cfy-primary;
 }
 
 .upload-dropzone__hint {
@@ -1066,7 +1086,7 @@ onPullDownRefresh(async () => {
   gap: 18rpx;
   padding: 16rpx;
   border-radius: 20rpx;
-  background: rgba(4, 10, 21, 0.72);
+  background: $cfy-bg-muted;
   border: 1rpx solid $cfy-border;
 }
 
@@ -1148,10 +1168,12 @@ onPullDownRefresh(async () => {
 }
 
 .batch-btn {
-  height: 70rpx;
-  line-height: 70rpx;
+  height: 68rpx;
+  min-height: 68rpx;
+  line-height: 1.1;
   padding: 0 20rpx;
   font-size: 22rpx;
+  white-space: nowrap;
   margin: 0;
 }
 </style>

@@ -60,6 +60,28 @@ class UpdateTripRequest(BaseModel):
     companion_type: TripCompanionType | None = Field(default=None)
     description: str | None = Field(default=None, max_length=400)
 
+    @field_validator("title")
+    @classmethod
+    def strip_update_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise PydanticCustomError("blank_text", "旅程名称不能为空")
+        return stripped
+
+    @field_validator("cities")
+    @classmethod
+    def clean_update_cities(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for city in value:
+            c = city.strip()
+            if c and c not in cleaned:
+                cleaned.append(c[:50])
+        return cleaned
+
 
 class CreateTripNodeRequest(BaseModel):
     """向旅程时间轴添加打卡节点请求体（POST /api/v1/trips/{trip_id}/nodes）。"""
@@ -82,6 +104,18 @@ class CreateTripNodeRequest(BaseModel):
         if not stripped:
             raise PydanticCustomError("blank_text", "城市和地点名称不能为空")
         return stripped
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for tag in value:
+            t = tag.strip()
+            if t and t not in cleaned:
+                cleaned.append(t[:20])
+        return cleaned or None
 
 
 class TripNodeItem(BaseModel):

@@ -71,21 +71,46 @@ class ParsedVoiceGuide:
     ai_enhanced: bool = False
 
 
+def _parse_cn_int(token: str) -> int | None:
+    if token in _CN_DIGIT_MAP:
+        return _CN_DIGIT_MAP[token]
+    if token.startswith("十") and len(token) == 2 and token[1] in _CN_DIGIT_MAP:
+        return 10 + _CN_DIGIT_MAP[token[1]]
+    if token.endswith("十") and len(token) == 2 and token[0] in _CN_DIGIT_MAP:
+        return _CN_DIGIT_MAP[token[0]] * 10
+    return None
+
+
 def _extract_days(text: str) -> int | None:
-    match_num = re.search(r"(\d{1,2})\s*(?:天|日)", text)
+    # 1. 优先匹配非序数词的明确天数（排除“第1天”“第一天”）
+    match_num = re.search(r"(?<!第)(\d{1,2})\s*(?:天|日)", text)
     if match_num:
         days = int(match_num.group(1))
         if 1 <= days <= 60:
             return days
 
-    match_cn = re.search(r"([一二两三四五六七八九十])\s*(?:天|日)", text)
+    match_cn = re.search(r"(?<!第)(十[一二三四五六七八九]|[一二两三四五六七八九十])\s*(?:天|日)", text)
     if match_cn:
-        return _CN_DIGIT_MAP.get(match_cn.group(1))
-    return None
+        val = _parse_cn_int(match_cn.group(1))
+        if val and 1 <= val <= 60:
+            return val
+
+    # 2. 若仅提到“第一天...第三天”或“Day 1...Day 3”，取最大序数作为行程天数
+    ordinals: list[int] = []
+    for m in re.finditer(r"第(\d{1,2})\s*(?:天|日)|Day\s*(\d{1,2})", text, flags=re.IGNORECASE):
+        raw = m.group(1) or m.group(2)
+        if raw and 1 <= int(raw) <= 60:
+            ordinals.append(int(raw))
+    for m in re.finditer(r"第(十[一二三四五六七八九]|[一二两三四五六七八九十])\s*(?:天|日)", text):
+        val = _parse_cn_int(m.group(1))
+        if val and 1 <= val <= 60:
+            ordinals.append(val)
+    return max(ordinals) if ordinals else None
 
 
 MAX_EXTRACTED_BUDGET = 1_000_000
 MAX_GENERATED_GUIDE_CONTENT_CHARS = 18_000
+_NON_BUDGET_SUFFIX = r"(?!\s*(?:天|日|晚|夜|点|小时|分钟|分|秒|公里|米|km|KM|人|次|岁|年|月|号|张|篇|个))"
 
 
 def _extract_budget(text: str) -> int | None:
@@ -97,8 +122,17 @@ def _extract_budget(text: str) -> int | None:
         value = int(float(match_k.group(1)) * 1000)
         return min(MAX_EXTRACTED_BUDGET, max(0, value))
 
+    match_cn_k = re.search(
+        r"(?:预算|人均|花了|花费|大约|大概)[^\d一二两三四五六七八九十]{0,4}([一二两三四五六七八九])\s*千(?:([一二两三四五六七八九])百?)?",
+        text,
+    )
+    if match_cn_k:
+        thousands = _CN_DIGIT_MAP.get(match_cn_k.group(1), 0)
+        hundreds = _CN_DIGIT_MAP.get(match_cn_k.group(2), 0) if match_cn_k.group(2) else 0
+        return min(MAX_EXTRACTED_BUDGET, thousands * 1000 + hundreds * 100)
+
     match_num = re.search(
-        r"(?:预算|人均|花了|花费|消费|大约|大概)[^\d]{0,4}(\d{2,7})\s*(?:元|块|rmb|RMB)?",
+        rf"(?:预算|人均|花了|花费|消费|大约|大概)[^\d]{{0,4}}(\d{{2,7}}){_NON_BUDGET_SUFFIX}\s*(?:元|块钱|块|rmb|RMB)?",
         text,
     )
     if match_num:
@@ -347,31 +381,45 @@ async def parse_voice_transcript_with_ai(
             parsed_json = _parse_llm_json_object(raw_content)
 
         ai_title = str(title_hint or parsed_json.get("title") or baseline.title).strip()[:100]
-        ai_city = str(city_hint or parsed_json.get("city") or baseline.city).strip()[:50]
+        raw_ai_city = str(city_hint or parsed_json.get("city") or baseline.city).strip()[:50]
+        ai_catalog = find_city_in_catalog(raw_ai_city)
+        ai_city = ai_catalog.city if ai_catalog and raw_ai_city in ai_catalog.aliases else raw_ai_city
         ai_province = (
             province_hint
+            or (ai_catalog.province if ai_catalog else None)
             or (str(parsed_json["province"]).strip()[:50] if parsed_json.get("province") else None)
             or baseline.province
         )
         ai_summary = str(parsed_json.get("summary") or baseline.summary).strip()[:300]
         ai_content = str(parsed_json.get("content") or baseline.content).strip()[:MAX_GENERATED_GUIDE_CONTENT_CHARS]
+        raw_days = parsed_json.get("days")
         ai_days = days_hint if days_hint is not None else (
-            int(parsed_json["days"]) if isinstance(parsed_json.get("days"), int) and 1 <= parsed_json["days"] <= 60 else baseline.days
+            int(raw_days)
+            if isinstance(raw_days, int) and not isinstance(raw_days, bool) and 1 <= raw_days <= 60
+            else baseline.days
         )
+        raw_budget = parsed_json.get("budget")
         ai_budget = budget_hint if budget_hint is not None else (
-            min(MAX_EXTRACTED_BUDGET, max(0, int(parsed_json["budget"])))
-            if isinstance(parsed_json.get("budget"), (int, float))
+            min(MAX_EXTRACTED_BUDGET, max(0, int(raw_budget)))
+            if isinstance(raw_budget, (int, float)) and not isinstance(raw_budget, bool)
             else baseline.budget
         )
         raw_comp = parsed_json.get("companion_type")
         ai_comp = companion_hint or (
             raw_comp if raw_comp in {"solo", "couple", "friends", "family", "group"} else baseline.companion_type
         )
-        ai_tags = [str(t).strip()[:20] for t in (parsed_json.get("tags") or []) if str(t).strip()][:6] or baseline.tags
+        raw_tags = parsed_json.get("tags")
+        ai_tags = (
+            [str(t).strip()[:20] for t in raw_tags if str(t).strip()][:6]
+            if isinstance(raw_tags, list)
+            else []
+        ) or baseline.tags
+        raw_highlights = parsed_json.get("highlights")
         ai_highlights = (
-            [str(h).strip()[:80] for h in (parsed_json.get("highlights") or []) if str(h).strip()][:5]
-            or baseline.highlights
-        )
+            [str(h).strip()[:80] for h in raw_highlights if str(h).strip()][:5]
+            if isinstance(raw_highlights, list)
+            else []
+        ) or baseline.highlights
 
         return ParsedVoiceGuide(
             city=ai_city,

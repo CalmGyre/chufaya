@@ -157,9 +157,9 @@ function goLogin(): void {
   border-radius: 12rpx;
   background: linear-gradient(
     90deg,
-    rgba(15, 29, 49, 0.9) 25%,
-    rgba(30, 58, 95, 0.72) 50%,
-    rgba(15, 29, 49, 0.9) 75%
+    var(--cfy-bg-muted) 25%,
+    var(--cfy-primary-soft) 50%,
+    var(--cfy-bg-muted) 75%
   );
   background-size: 200% 100%;
   animation: cfy-shimmer 1.4s infinite;
@@ -216,9 +216,9 @@ function goLogin(): void {
   }
 
   &--error {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(153, 27, 27, 0.28) 100%);
+    background: $cfy-danger-soft;
     border: 1.5rpx solid rgba(248, 113, 113, 0.36);
-    color: #FCA5A5;
+    color: $cfy-danger;
   }
 }
 
@@ -247,7 +247,9 @@ function goLogin(): void {
 .state-btn {
   min-width: 220rpx;
   height: 80rpx;
+  min-height: 80rpx;
   font-size: 27rpx;
+  margin: 0;
 }
 
 .state-content {

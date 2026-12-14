@@ -460,7 +460,8 @@ textarea::placeholder {
   font-weight: 700;
   border: none;
   box-shadow: $cfy-shadow-float;
-  line-height: 1;
+  line-height: 1.1;
+  white-space: nowrap;
   transition: opacity 0.18s ease, transform 0.16s ease;
 
   &::after {
@@ -492,7 +493,8 @@ textarea::placeholder {
   font-size: 26rpx;
   font-weight: 600;
   border: 1.5rpx solid rgba(56, 189, 248, 0.36);
-  line-height: 1;
+  line-height: 1.1;
+  white-space: nowrap;
   transition: background-color 0.18s ease, transform 0.16s ease;
 
   &::after {
@@ -523,7 +525,8 @@ textarea::placeholder {
   font-size: 25rpx;
   font-weight: 500;
   border: 1rpx solid rgba(148, 163, 184, 0.22);
-  line-height: 1;
+  line-height: 1.1;
+  white-space: nowrap;
 
   &::after {
     border: none;
@@ -535,6 +538,7 @@ textarea::placeholder {
   align-items: center;
   justify-content: center;
   height: 80rpx;
+  min-height: 80rpx;
   padding: 0 28rpx;
   border-radius: $cfy-radius-pill;
   background: $cfy-danger-soft;
@@ -542,7 +546,8 @@ textarea::placeholder {
   font-size: 26rpx;
   font-weight: 600;
   border: 1rpx solid rgba(248, 113, 113, 0.32);
-  line-height: 1;
+  line-height: 1.1;
+  white-space: nowrap;
 
   &::after {
     border: none;

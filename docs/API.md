@@ -1332,13 +1332,16 @@
    - `GET /api/v1/geo/poi?q=...&city=...`：检索国内景区与地点 POI。
 3. **单次旅程与 Day 1/Day N 时间轴（`/api/v1/trips`）**：
    - `POST /api/v1/trips`、`GET /api/v1/trips`、`GET /api/v1/trips/{trip_id}`、`PATCH /api/v1/trips/{trip_id}`、`DELETE /api/v1/trips/{trip_id}`；
-   - `POST /api/v1/trips/{trip_id}/nodes`（支持 `auto_light_city` 联动点亮城市）、`DELETE /api/v1/trips/{trip_id}/nodes/{node_id}`。
-4. **AI 语音攻略、云端 ASR、图文插图与公开只读分享（`/api/v1/guides`）**：
+   - `POST /api/v1/trips/{trip_id}/nodes`（支持 `auto_light_city` 联动点亮城市）、`DELETE /api/v1/trips/{trip_id}/nodes/{node_id}`；
+   - `POST /api/v1/trips/{trip_id}/generate-guide`：一键将旅程 `Day 1 → Day N` 时间轴节点与沿途城市照片墙自动组装为可编辑/分享的 Markdown 旅游攻略草稿（返回 `201` + `GuideDetailItem`）。
+4. **全站一站式旅行搜索（`/api/v1/search`）**：
+   - `GET /api/v1/search?q=...&limit=6`（支持游客免登录与登录态双模式）：一次检索内置 36 城宝藏库（含城市名、景点名与地道美食）；登录后同步聚合返回个人足迹/心愿单（`footprints`）、旅程（`trips`）、城市照片墙（`photos`）与旅游攻略（`guides`）。
+5. **AI 语音攻略、云端 ASR、图文插图与公开只读分享（`/api/v1/guides`）**：
    - `POST /api/v1/guides/voice` 新增 `use_ai_polish`（配置 `LLM_API_KEY` 时启用大模型智能润色）与 `photo_ids`（关联个人照片墙插图）；
    - `POST /api/v1/guides/transcribe-audio`：Base64 音频上传云端 ASR 转写（需配置 `ASR_API_KEY`）；
    - `POST /api/v1/guides/{guide_id}/share`：生成公开只读分享码并自动发布；
    - `GET /api/v1/guides/shared/{share_code}`：免登录查看好友分享的只读攻略。
-5. **游客免登录 36 城探索与周末出行推荐（`/api/v1/explore`）**：
+6. **游客免登录 36 城探索与周末出行推荐（`/api/v1/explore`）**：
    - `/explore/cities`、`/explore/cities/{city}`、`/explore/weather`、`/explore/recommendations` 全面开放游客免登录浏览；
    - `/explore/recommendations` 新增 `origin_city`（出发地距离与高铁/直飞耗时）、`trip_scope`（`weekend` / `short` / `long`）与 `window`（`now` / `weekend` 未来 3 天），并自动置顶心愿单好天气城市（`wishlist_good_weather: true`）。
 

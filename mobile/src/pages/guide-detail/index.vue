@@ -231,7 +231,8 @@
           <text class="cfy-modal-close" @tap="showAttachModal = false">✕</text>
         </view>
         <view class="cfy-modal-body">
-          <view v-if="cityPhotoCandidates.length > 0" class="pick-photo-grid">
+          <text v-if="loadingAttachPhotos" class="empty-pick-tip">正在加载该城市照片墙...</text>
+          <view v-else-if="cityPhotoCandidates.length > 0" class="pick-photo-grid">
             <view
               v-for="p in cityPhotoCandidates"
               :key="p.id"
@@ -273,6 +274,7 @@ import {
 import PageState, { type PageViewStatus } from '@/components/PageState.vue'
 import SmartPhoto from '@/components/SmartPhoto.vue'
 import { useAuthStore } from '@/stores/auth'
+import { isNativeAndroidApp } from '@/utils/appUpdater'
 import { getBaseCityName } from '@/utils/chinaLocations'
 import { extractErrorMessage, formatTagLabel, isAuthError } from '@/utils/constants'
 import { navigateBack, navigateTo, ROUTES } from '@/utils/router'
@@ -291,6 +293,8 @@ const showTranscript = ref(false)
 
 const showAppendModal = ref(false)
 const isAppendListening = ref(false)
+const appendDurationSec = ref(0)
+let appendTimer: ReturnType<typeof setInterval> | null = null
 let appendRecognition: { start: () => void; stop: () => void } | null = null
 const appendForm = reactive({
   section_title: '',
@@ -298,6 +302,7 @@ const appendForm = reactive({
 })
 
 const showAttachModal = ref(false)
+const loadingAttachPhotos = ref(false)
 const cityPhotoCandidates = ref<PhotoWallItem[]>([])
 const selectedPhotoIds = ref<number[]>([])
 
@@ -368,6 +373,10 @@ async function loadDetail(): Promise<void> {
 
 function stopAppendSpeech(): void {
   isAppendListening.value = false
+  if (appendTimer) {
+    clearInterval(appendTimer)
+    appendTimer = null
+  }
   if (appendRecognition) {
     try {
       appendRecognition.stop()
@@ -392,6 +401,7 @@ function toggleAppendSpeech(): void {
     uni.showToast({ title: '当前环境不支持实时麦克风，可直接输入文本', icon: 'none' })
     return
   }
+  const prefixText = appendForm.transcript.trim()
   try {
     const rec = new Ctor() as {
       lang: string
@@ -411,11 +421,15 @@ function toggleAppendSpeech(): void {
       for (let i = 0; i < event.results.length; i += 1) {
         text += event.results[i][0].transcript
       }
-      if (text) appendForm.transcript = text
+      if (text) appendForm.transcript = prefixText ? `${prefixText}\n${text}` : text
     }
     rec.onerror = () => stopAppendSpeech()
     rec.onend = () => stopAppendSpeech()
     isAppendListening.value = true
+    appendDurationSec.value = 1
+    appendTimer = setInterval(() => {
+      appendDurationSec.value = Math.min(600, appendDurationSec.value + 1)
+    }, 1000)
     rec.start()
     appendRecognition = rec
   } catch {
@@ -441,13 +455,17 @@ async function handleShareGuide(): Promise<void> {
     const res = await shareGuide(guide.value.id)
     guide.value.share_code = res.share_code
     guide.value.status = 'published'
-    let shareUrl = `出发鸭攻略分享码：${res.share_code}`
+    let shareText = `【出发鸭旅游攻略】${guide.value.title}\n分享码：${res.share_code}`
     // #ifdef H5
-    shareUrl = `${window.location.origin}/#/pages/guide-detail/index?share=${res.share_code}`
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    const isLocalOrigin = /localhost|127\.0\.0\.1|^capacitor:|^file:/i.test(origin)
+    if (!isNativeAndroidApp() && origin && !isLocalOrigin) {
+      shareText = `${origin}/#/pages/guide-detail/index?share=${res.share_code}`
+    }
     // #endif
     uni.setClipboardData({
-      data: shareUrl,
-      success: () => uni.showToast({ title: '公开只读分享链接已复制！', icon: 'success' }),
+      data: shareText,
+      success: () => uni.showToast({ title: '攻略分享信息已复制！', icon: 'success' }),
     })
   } catch {
     // 统一错误提示
@@ -459,6 +477,8 @@ async function handleShareGuide(): Promise<void> {
 async function openAttachPhotosModal(): Promise<void> {
   if (!guide.value) return
   selectedPhotoIds.value = [...(guide.value.photo_ids || [])]
+  cityPhotoCandidates.value = []
+  loadingAttachPhotos.value = true
   showAttachModal.value = true
   try {
     const res = await fetchPhotoWallPhotos(
@@ -468,13 +488,20 @@ async function openAttachPhotosModal(): Promise<void> {
     cityPhotoCandidates.value = res.items
   } catch {
     cityPhotoCandidates.value = []
+  } finally {
+    loadingAttachPhotos.value = false
   }
 }
 
 function toggleSelectPhoto(photoId: number): void {
   const idx = selectedPhotoIds.value.indexOf(photoId)
-  if (idx >= 0) selectedPhotoIds.value.splice(idx, 1)
-  else if (selectedPhotoIds.value.length < 12) selectedPhotoIds.value.push(photoId)
+  if (idx >= 0) {
+    selectedPhotoIds.value.splice(idx, 1)
+  } else if (selectedPhotoIds.value.length < 12) {
+    selectedPhotoIds.value.push(photoId)
+  } else {
+    uni.showToast({ title: '单篇攻略最多关联 12 张配图', icon: 'none' })
+  }
 }
 
 async function saveAttachedPhotos(): Promise<void> {
@@ -522,11 +549,12 @@ async function submitAppendVoice(): Promise<void> {
     guide.value = await appendVoiceToGuide(guide.value.id, {
       transcript: appendForm.transcript.trim(),
       section_title: appendForm.section_title.trim() || null,
-      duration_sec: 25,
+      duration_sec: Math.max(1, appendDurationSec.value || 15),
     })
     showAppendModal.value = false
     appendForm.section_title = ''
     appendForm.transcript = ''
+    appendDurationSec.value = 0
     uni.showToast({ title: '已追加语音段落', icon: 'success' })
   } catch {
     // 错误已由统一网络拦截器提示
@@ -665,8 +693,8 @@ onLoad((query) => {
   gap: 12rpx;
   padding: 18rpx;
   border-radius: 20rpx;
-  background: rgba(4, 10, 21, 0.68);
-  border: 1rpx solid rgba(56, 189, 248, 0.14);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .info-cell {
@@ -684,7 +712,7 @@ onLoad((query) => {
 .info-val {
   font-size: 27rpx;
   font-weight: 800;
-  color: #67E8F9;
+  color: $cfy-primary;
   font-variant-numeric: tabular-nums;
 }
 
@@ -760,14 +788,14 @@ onLoad((query) => {
   &--h1 {
     font-size: 32rpx;
     font-weight: 800;
-    color: #67E8F9;
+    color: $cfy-primary;
     margin-top: 8rpx;
   }
 
   &--h2 {
     font-size: 29rpx;
     font-weight: 800;
-    color: #38BDF8;
+    color: $cfy-primary;
     margin-top: 10rpx;
   }
 
@@ -780,36 +808,43 @@ onLoad((query) => {
 
   &--bullet {
     font-size: 26rpx;
-    color: #CBD5E1;
+    color: $cfy-text-secondary;
     padding-left: 8rpx;
   }
 
   &--p {
     font-size: 27rpx;
-    color: #E2E8F0;
+    color: $cfy-text-primary;
   }
 }
 
 .transcript-text {
   font-size: 25rpx;
-  color: #CBD5E1;
+  color: $cfy-text-secondary;
   line-height: 1.65;
   padding: 18rpx;
   border-radius: 18rpx;
-  background: rgba(4, 10, 21, 0.72);
-  border: 1rpx solid rgba(56, 189, 248, 0.14);
+  background: $cfy-bg-muted;
+  border: 1rpx solid $cfy-border;
 }
 
 .ops-bar {
   display: grid;
-  grid-template-columns: 1.3fr 1.1fr 0.75fr 0.75fr;
+  grid-template-columns: 1.35fr 1.1fr 0.72fr 0.72fr;
+  align-items: center;
   gap: 10rpx;
 }
 
 .op-btn {
-  height: 78rpx;
+  width: 100%;
+  min-width: 0;
+  height: 76rpx;
+  min-height: 76rpx;
+  line-height: 1.1;
   padding: 0 8rpx;
-  font-size: 24rpx;
+  font-size: 23rpx;
+  white-space: nowrap;
+  margin: 0;
 }
 
 .form-field {
@@ -846,9 +881,9 @@ onLoad((query) => {
   font-weight: 600;
 
   &--accent {
-    background: rgba(6, 182, 212, 0.18);
-    border-color: rgba(34, 211, 238, 0.45);
-    color: #67E8F9;
+    background: $cfy-primary-soft;
+    border-color: $cfy-border;
+    color: $cfy-primary;
   }
 }
 

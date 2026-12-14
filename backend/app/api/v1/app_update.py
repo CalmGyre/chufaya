@@ -3,16 +3,18 @@
 import logging
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.core.config import settings
 from app.core.exceptions import AppException, ErrorCode
+from app.core.rate_limit import rate_limit
 from app.schemas.common import ApiResponse, success_response
 
 logger = logging.getLogger(__name__)
@@ -141,6 +143,7 @@ async def _fetch_latest_release(force_refresh: bool = False) -> dict[str, Any]:
     status_code=status.HTTP_200_OK,
     response_model=ApiResponse[AppReleaseInfo],
     summary="检测 Android 客户端最新版本",
+    dependencies=[Depends(rate_limit(scope="app:latest", max_requests=30, window_seconds=60))],
 )
 async def get_latest_app_release(
     request: Request,
@@ -163,6 +166,7 @@ async def get_latest_app_release(
     "/download/{tag_name}",
     status_code=status.HTTP_200_OK,
     summary="通过国内服务器缓存代理下载指定版本 APK",
+    dependencies=[Depends(rate_limit(scope="app:download", max_requests=15, window_seconds=300))],
 )
 async def download_apk_proxy(tag_name: str) -> FileResponse:
     if not TAG_NAME_PATTERN.fullmatch(tag_name):
@@ -172,7 +176,16 @@ async def download_apk_proxy(tag_name: str) -> FileResponse:
             http_status=400,
         )
 
-    apk_filename = f"chufaya-{tag_name}.apk"
+    cached_meta = _release_cache.get("data")
+    apk_filename = (
+        str(cached_meta.get("apk_name"))
+        if isinstance(cached_meta, dict)
+        and cached_meta.get("tag_name") == tag_name
+        and str(cached_meta.get("apk_name") or "").endswith(".apk")
+        and "/" not in str(cached_meta.get("apk_name") or "")
+        and "\\" not in str(cached_meta.get("apk_name") or "")
+        else f"chufaya-{tag_name}.apk"
+    )
     cache_dir = Path(settings.APP_UPDATE_APK_CACHE_DIR)
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_path = cache_dir / apk_filename
@@ -194,8 +207,7 @@ async def download_apk_proxy(tag_name: str) -> FileResponse:
         if prefix.strip()
     ]
 
-    tmp_path = cache_dir / f"{apk_filename}.part"
-    last_error: Exception | None = None
+    tmp_path = cache_dir / f"{apk_filename}.{uuid.uuid4().hex}.part"
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0), follow_redirects=True) as client:
         for url in candidate_urls:
@@ -223,13 +235,12 @@ async def download_apk_proxy(tag_name: str) -> FileResponse:
                     filename=apk_filename,
                 )
             except (httpx.HTTPError, OSError, RuntimeError) as exc:
-                last_error = exc
                 logger.warning("APK mirror download failed (%s): %s", url, exc)
                 if tmp_path.exists():
                     tmp_path.unlink(missing_ok=True)
 
     raise AppException(
         code=ErrorCode.INTERNAL_ERROR,
-        message=f"APK 拉取失败，请稍后重试（{last_error or 'upstream error'}）",
+        message="安装包暂时拉取失败，请稍后重试或前往 Releases 页面下载",
         http_status=502,
     )

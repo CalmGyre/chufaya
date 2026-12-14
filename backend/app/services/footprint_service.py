@@ -502,9 +502,10 @@ class FootprintService:
     ) -> tuple[CityFootprint, bool]:
         """点亮或更新城市足迹（支持从照片墙/旅程复用，心愿单自动转正），返回 (CityFootprint, is_newly_lit)。"""
         cover_key = assert_user_owned_media_key(user_id, cover_key)
-        catalog = find_city_in_catalog(city)
-        resolved_city = catalog.city if catalog and city in catalog.aliases else city.strip()
-        resolved_province = province.strip() or (catalog.province if catalog else province)
+        clean_city = city.strip()
+        catalog = find_city_in_catalog(clean_city)
+        resolved_city = catalog.city if catalog and clean_city in catalog.aliases else clean_city
+        resolved_province = (catalog.province if catalog else province.strip()) or province.strip()
         resolved_adcode = adcode or (catalog.adcode if catalog else None)
 
         if lng is not None or lat is not None:
@@ -568,6 +569,7 @@ class FootprintService:
 
         if existing.deleted_at is not None or existing.footprint_type == "wishlist":
             # 曾取消点亮或从「想去心愿单」转正为已点亮
+            was_deleted = existing.deleted_at is not None
             existing.deleted_at = None
             existing.footprint_type = "visited"
             existing.province = resolved_province
@@ -578,10 +580,14 @@ class FootprintService:
             existing.last_visited_date = target_date
             existing.visit_count = 1
             existing.light_source = light_source
+            if was_deleted:
+                existing.note = None
+                existing.thought_logs_json = None
+                existing.cover_key = None
             if note is not None:
                 existing.note = note
                 existing.thought_logs_json = _append_thought_log(
-                    existing.thought_logs_json,
+                    None if was_deleted else existing.thought_logs_json,
                     content=note,
                     visited_date=target_date,
                     companion_type=companion_type,
@@ -618,8 +624,9 @@ class FootprintService:
     async def light_city(self, user_id: int, payload: LightCityRequest) -> LightCityResponse:
         """手动点亮或追加打卡指定城市足迹。"""
         # 检查是否原本在心愿单中
-        catalog = find_city_in_catalog(payload.city)
-        resolved_city = catalog.city if catalog and payload.city in catalog.aliases else payload.city.strip()
+        clean_city = payload.city.strip()
+        catalog = find_city_in_catalog(clean_city)
+        resolved_city = catalog.city if catalog and clean_city in catalog.aliases else clean_city
         prev_stmt = (
             select(CityFootprint.footprint_type)
             .where(
@@ -667,9 +674,10 @@ class FootprintService:
         payload: WishlistCityRequest,
     ) -> WishlistCityResponse:
         """将未去过的城市加入「想去心愿单」。"""
-        catalog = find_city_in_catalog(payload.city)
-        resolved_city = catalog.city if catalog and payload.city in catalog.aliases else payload.city.strip()
-        resolved_province = payload.province.strip() or (catalog.province if catalog else payload.province)
+        clean_city = payload.city.strip()
+        catalog = find_city_in_catalog(clean_city)
+        resolved_city = catalog.city if catalog and clean_city in catalog.aliases else clean_city
+        resolved_province = (catalog.province if catalog else payload.province.strip()) or payload.province.strip()
         resolved_adcode = payload.adcode or (catalog.adcode if catalog else None)
 
         if payload.lng is not None or payload.lat is not None:
@@ -719,6 +727,8 @@ class FootprintService:
             existing.last_visited_date = None
             existing.light_source = "wishlist"
             existing.note = payload.note
+            existing.thought_logs_json = None
+            existing.cover_key = None
             fp = existing
             is_newly_added = True
         else:
@@ -774,6 +784,7 @@ class FootprintService:
         stmt = select(CityFootprint).where(
             CityFootprint.id == footprint_id,
             CityFootprint.user_id == user_id,
+            CityFootprint.footprint_type == "visited",
             CityFootprint.deleted_at.is_(None),
         )
         fp = (await self.db.execute(stmt)).scalar_one_or_none()
@@ -838,13 +849,15 @@ class FootprintService:
                 http_status=404,
             )
 
-        remaining = [
-            entry
-            for entry in (fp.thought_logs_json or [])
-            if isinstance(entry, dict) and str(entry.get("id")) != thought_id
+        existing_logs = [
+            entry for entry in (fp.thought_logs_json or []) if isinstance(entry, dict)
         ]
-        fp.thought_logs_json = remaining
-        fp.note = str(remaining[0].get("content"))[:300] if remaining else None
+        if existing_logs:
+            remaining = [entry for entry in existing_logs if str(entry.get("id")) != thought_id]
+            fp.thought_logs_json = remaining
+            fp.note = str(remaining[0].get("content"))[:300] if remaining else None
+        elif thought_id in (f"note_{fp.id}", f"legacy_{fp.id}"):
+            fp.note = None
 
         await self.db.commit()
         await self.db.refresh(fp)
@@ -965,7 +978,10 @@ class FootprintService:
         if province and province.strip():
             stmt = stmt.where(CityFootprint.province == province.strip())
         if city and city.strip():
-            stmt = stmt.where(CityFootprint.city == city.strip())
+            clean_q_city = city.strip()
+            q_catalog = find_city_in_catalog(clean_q_city)
+            norm_q_city = q_catalog.city if q_catalog and clean_q_city in q_catalog.aliases else clean_q_city
+            stmt = stmt.where(CityFootprint.city == norm_q_city)
         if bbox and bbox.strip():
             min_lng, min_lat, max_lng, max_lat = _parse_bbox(bbox)
             stmt = stmt.where(
@@ -997,6 +1013,14 @@ class FootprintService:
             markers.append(self._to_marker(fp, counts, previews))
 
         summary = await self._build_summary(user_id)
+        all_visited_rows = visited_rows
+        if province or city or bbox:
+            all_visited_stmt = select(CityFootprint).where(
+                CityFootprint.user_id == user_id,
+                CityFootprint.footprint_type == "visited",
+                CityFootprint.deleted_at.is_(None),
+            )
+            all_visited_rows = list((await self.db.execute(all_visited_stmt)).scalars().all())
         guide_count = int(
             (
                 await self.db.execute(
@@ -1009,7 +1033,7 @@ class FootprintService:
             or 0
         )
         achievements, _ = compute_travel_achievements(
-            visited_rows,
+            all_visited_rows,
             photo_count=summary.photo_count,
             guide_count=guide_count,
         )
@@ -1082,6 +1106,8 @@ class FootprintService:
         self,
         user_id: int,
         footprint_id: int,
+        *,
+        expected_type: str | None = None,
     ) -> DeleteFootprintResponse:
         """取消点亮或移出心愿单（逻辑软删除）。"""
         stmt = select(CityFootprint).where(
@@ -1089,6 +1115,8 @@ class FootprintService:
             CityFootprint.user_id == user_id,
             CityFootprint.deleted_at.is_(None),
         )
+        if expected_type is not None:
+            stmt = stmt.where(CityFootprint.footprint_type == expected_type)
         fp = (await self.db.execute(stmt)).scalar_one_or_none()
         if fp is None:
             raise AppException(

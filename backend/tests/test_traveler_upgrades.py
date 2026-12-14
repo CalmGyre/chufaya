@@ -391,3 +391,75 @@ def test_external_api_adapters_qweather_host_llm_unwrap_and_omni_asr() -> None:
     assert GuideService._infer_audio_format("record.webm", "audio/webm;codecs=opus") == "webm"
     assert GuideService._infer_audio_format("voice", "audio/mpeg") == "mp3"
 
+
+@pytest.mark.asyncio
+async def test_trip_generate_guide_global_search_and_bug_regressions(
+    upg_client: AsyncClient,
+) -> None:
+    # 1. 语音解析修复回归：排除“第一天”误判为 1 天，支持“人均两千”，排除“大概15天”误判预算
+    parsed_multi = parse_voice_transcript(
+        "第一天去故宫逛中轴线，第二天爬慕田峪长城，第三天去颐和园划船，人均两千五。"
+    )
+    assert parsed_multi.days == 3
+    assert parsed_multi.budget == 2500
+
+    parsed_no_budget = parse_voice_transcript("打算去大理慢游大概15天，每天发呆看苍山。")
+    assert parsed_no_budget.days == 15
+    assert parsed_no_budget.budget is None
+
+    # 2. 游客全局搜索支持按景点/美食命中城市
+    guest_search = await upg_client.get("/api/v1/search", params={"q": "洱海"})
+    assert guest_search.status_code == 200
+    assert any("大理" in c["city"] for c in guest_search.json()["data"]["cities"])
+
+    # 3. 登录创建旅程 + 节点 -> 一键生成攻略 -> 全局搜索命中个人资产
+    headers = await _auth(upg_client, "traveler_search_01")
+    trip_resp = await upg_client.post(
+        "/api/v1/trips",
+        headers=headers,
+        json={
+            "title": "川西雪山秋日自驾",
+            "status": "completed",
+            "start_date": "2026-10-10",
+            "end_date": "2026-10-12",
+            "cities": ["成都市"],
+            "companion_type": "friends",
+        },
+    )
+    assert trip_resp.status_code == 201
+    trip_id = trip_resp.json()["data"]["id"]
+
+    await upg_client.post(
+        f"/api/v1/trips/{trip_id}/nodes",
+        headers=headers,
+        json={
+            "record_date": "2026-10-10",
+            "province": "四川省",
+            "city": "成都市",
+            "location_name": "奎星楼街",
+            "content": "出发前先吃一顿地道老灶火锅",
+            "mood": "foodie",
+            "auto_light_city": True,
+        },
+    )
+
+    gen_resp = await upg_client.post(f"/api/v1/trips/{trip_id}/generate-guide", headers=headers)
+    assert gen_resp.status_code == 201
+    guide_data = gen_resp.json()["data"]
+    assert "川西雪山秋日自驾" in guide_data["title"]
+    assert "奎星楼街" in guide_data["content"]
+    assert guide_data["status"] == "draft"
+
+    user_search = await upg_client.get("/api/v1/search", headers=headers, params={"q": "川西"})
+    assert user_search.status_code == 200
+    sdata = user_search.json()["data"]
+    assert len(sdata["trips"]) >= 1
+    assert len(sdata["guides"]) >= 1
+
+    # 4. 校验 DELETE /footprints/wishlist/{visited_id} 不能误删已点亮城市
+    fp_list = await upg_client.get("/api/v1/footprints/global", headers=headers)
+    visited_id = fp_list.json()["data"]["markers"][0]["footprint_id"]
+    wrong_del = await upg_client.delete(f"/api/v1/footprints/wishlist/{visited_id}", headers=headers)
+    assert wrong_del.status_code == 404
+
+

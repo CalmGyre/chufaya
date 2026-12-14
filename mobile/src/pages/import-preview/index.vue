@@ -53,7 +53,7 @@
 
           <view class="two-col">
             <input v-model="item.locationName" class="mini-input" placeholder="具体景点/地点" />
-            <picker mode="date" :value="item.takenDate" @change="(e: any) => (item.takenDate = e.detail.value)">
+            <picker mode="date" :value="item.takenDate" @change="(e: any) => onItemDateChange(item, e.detail.value)">
               <view class="mini-input">{{ item.takenDate || '拍摄日期' }}</view>
             </picker>
           </view>
@@ -103,6 +103,7 @@ import {
   type ValidatedImageMeta,
 } from '@/utils/compress'
 import {
+  extractErrorMessage,
   getTodayDateString,
   PRESET_CHINA_CITIES,
   type PresetCityOption,
@@ -153,12 +154,21 @@ function removeItem(idx: number): void {
   items.value.splice(idx, 1)
 }
 
+function onItemDateChange(item: BatchImportItem, val: string): void {
+  item.takenDate = val
+  item.takenAtIso = null
+}
+
 function chooseBatchPhotos(): void {
   if (!authStore.isLoggedIn) {
     navigateTo(ROUTES.AUTH)
     return
   }
-  const remain = Math.max(1, 9 - items.value.length)
+  if (items.value.length >= 9) {
+    uni.showToast({ title: '单次最多选择 9 张照片，请先归档当前列表', icon: 'none' })
+    return
+  }
+  const remain = 9 - items.value.length
   uni.chooseImage({
     count: remain,
     sizeType: ['original', 'compressed'],
@@ -167,12 +177,17 @@ function chooseBatchPhotos(): void {
       const tempFiles = (res.tempFiles || []) as Array<SelectedImageFileLike & File>
       const added: BatchImportItem[] = []
       const gpsPoints: Array<{ client_id: string; lng: number; lat: number; coord_type: 'gcj02' }> = []
+      let skippedCount = 0
 
       uni.showLoading({ title: '正在读取 EXIF 信息...' })
+      let toastMsg = ''
       try {
         for (let i = 0; i < paths.length; i++) {
           const checked = validateSelectedImage(paths[i], tempFiles[i])
-          if (!checked.ok) continue
+          if (!checked.ok) {
+            skippedCount += 1
+            continue
+          }
           const id = `imp_${Date.now()}_${i}_${Math.random().toString(16).slice(2, 6)}`
           const exif = await parsePhotoExif(paths[i], tempFiles[i] as unknown as File | undefined)
           const item: BatchImportItem = {
@@ -220,16 +235,18 @@ function chooseBatchPhotos(): void {
 
         items.value = [...items.value, ...added]
         const gpsCount = added.filter((a) => a.hasExifGps).length
-        uni.showToast({
-          title:
-            gpsCount > 0
-              ? `已解析 ${added.length} 张图，其中 ${gpsCount} 张自动识别了拍摄地`
-              : `已选 ${added.length} 张图，可确认城市后一键归档`,
-          icon: 'none',
-          duration: 2600,
-        })
+        if (added.length === 0 && skippedCount > 0) {
+          toastMsg = '所选图片格式不支持或超出 10MB 限制'
+        } else if (gpsCount > 0) {
+          toastMsg = `已解析 ${added.length} 张图，其中 ${gpsCount} 张自动识别了拍摄地`
+        } else {
+          toastMsg = `已选 ${added.length} 张图，可确认城市后一键归档`
+        }
       } finally {
         uni.hideLoading()
+      }
+      if (toastMsg) {
+        uni.showToast({ title: toastMsg, icon: 'none', duration: 2600 })
       }
     },
   })
@@ -247,7 +264,10 @@ async function submitBatchImport(): Promise<void> {
   importing.value = true
   try {
     // 1. 按城市分组，逐张压缩、申请预签名并直传对象存储
-    const byCity = new Map<string, { province: string; city: string; photos: ArchivePhotoInput[] }>()
+    const byCity = new Map<
+      string,
+      { province: string; city: string; itemIds: string[]; photos: ArchivePhotoInput[] }
+    >()
     for (let i = 0; i < items.value.length; i++) {
       const item = items.value[i]
       progressText.value = `正在处理第 ${i + 1}/${items.value.length} 张...`
@@ -286,8 +306,10 @@ async function submitBatchImport(): Promise<void> {
       const group = byCity.get(key) || {
         province: item.province.trim(),
         city: item.city.trim(),
+        itemIds: [],
         photos: [],
       }
+      group.itemIds.push(item.id)
       group.photos.push({
         object_key: presigned.object_key,
         thumb_key: presigned.thumb_key,
@@ -305,7 +327,7 @@ async function submitBatchImport(): Promise<void> {
       byCity.set(key, group)
     }
 
-    // 2. 按城市批量落库并自动点亮城市星图
+    // 2. 按城市批量落库并自动点亮城市星图（逐城成功即移除，避免部分失败重试重复归档）
     progressText.value = '正在归档并点亮沿途城市...'
     let newlyLitCount = 0
     for (const group of byCity.values()) {
@@ -316,6 +338,8 @@ async function submitBatchImport(): Promise<void> {
         photos: group.photos,
       })
       if (res.city_auto_lit) newlyLitCount += 1
+      const doneSet = new Set(group.itemIds)
+      items.value = items.value.filter((it) => !doneSet.has(it.id))
     }
 
     items.value = []
@@ -329,8 +353,12 @@ async function submitBatchImport(): Promise<void> {
       duration: 2400,
     })
     setTimeout(() => switchTab(ROUTES.HOME), 900)
-  } catch {
-    // 统一错误提示
+  } catch (err) {
+    uni.showToast({
+      title: extractErrorMessage(err, '批量上传或归档失败，请重试'),
+      icon: 'none',
+      duration: 2800,
+    })
   } finally {
     importing.value = false
     progressText.value = ''

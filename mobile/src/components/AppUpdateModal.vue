@@ -67,7 +67,7 @@
 import { computed, ref, watch } from 'vue'
 import type { AppReleaseInfo } from '@/api'
 import { extractErrorMessage } from '@/utils/constants'
-import { startInAppUpdate } from '@/utils/appUpdater'
+import { isNativeAndroidApp, startInAppUpdate } from '@/utils/appUpdater'
 
 const props = defineProps<{
   visible: boolean
@@ -128,7 +128,10 @@ async function handleUpdateNow(): Promise<void> {
     await startInAppUpdate(props.release, (pct) => {
       downloadPercent.value = pct
     })
-    uni.showToast({ title: '已调起安装器', icon: 'success' })
+    uni.showToast({
+      title: isNativeAndroidApp() ? '已调起系统安装器' : '已打开安装包下载链接',
+      icon: 'success',
+    })
     emit('close')
   } catch (err) {
     errorMsg.value = extractErrorMessage(err, '更新包下载失败，请稍后重试')

@@ -44,6 +44,20 @@ WEATHER_CONCURRENCY_LIMIT = 12
 LIVE_DATA_SOURCES = frozenset({"amap", "qweather", "open-meteo"})
 
 
+_PREFERENCE_LABELS: dict[str, str] = {
+    "scenery": "自然风光",
+    "food": "地道美食",
+    "culture": "人文古迹",
+    "family": "亲子休闲",
+    "leisure": "慢游放松",
+    "indoor": "室内展馆",
+}
+
+
+def _preference_label(preference: str) -> str:
+    return _PREFERENCE_LABELS.get(preference, preference)
+
+
 def _estimate_travel_hint(distance_km: float | None) -> str | None:
     if distance_km is None:
         return None
@@ -416,7 +430,7 @@ def _score_spot_for_weather(
             reasons.append("契合你的室内游览偏好")
         elif preference == spot.category:
             score += 18
-            reasons.append(f"精准匹配你的「{preference}」兴趣标签")
+            reasons.append(f"精准匹配你的「{_preference_label(preference)}」兴趣标签")
 
     final_score = max(20, min(100, score))
     return final_score, "；".join(reasons)
@@ -863,7 +877,8 @@ class ExploreService:
                 continue
             if q and q.strip():
                 kw = q.strip()
-                haystack = " ".join([item.province, item.city, item.intro, *item.aliases, *item.foods])
+                spot_names = [s.name for s in item.spots]
+                haystack = " ".join([item.province, item.city, item.intro, *item.aliases, *item.foods, *spot_names])
                 if kw not in haystack:
                     continue
             if only_unvisited and item.city in footprints:
@@ -1108,7 +1123,7 @@ class ExploreService:
                         reasons.append("拥有多个高口碑室内展馆与休闲空间")
                 elif preference in item.tags:
                     score += 18
-                    reasons.append(f"契合你的「{preference}」出行偏好")
+                    reasons.append(f"契合你的「{_preference_label(preference)}」出行偏好")
 
             if not is_lit and not wish_good:
                 score += 6

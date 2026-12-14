@@ -10,6 +10,7 @@ from app.api.deps import get_current_user, get_redis_client
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.common import ApiResponse, success_response
+from app.schemas.guide import GuideDetailItem
 from app.schemas.trip import (
     CreateTripNodeRequest,
     CreateTripRequest,
@@ -145,4 +146,20 @@ async def delete_trip_node(
     service: Annotated[TripService, Depends(_get_trip_service)],
 ) -> ApiResponse[DeleteTripNodeResponse]:
     data = await service.delete_node(current_user.id, trip_id, node_id)
+    return success_response(data=data, request_id=getattr(request.state, "request_id", None))
+
+
+@router.post(
+    "/{trip_id}/generate-guide",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApiResponse[GuideDetailItem],
+    summary="一键将旅程时间轴与沿途照片整理为旅游攻略草稿",
+)
+async def generate_guide_from_trip(
+    trip_id: Annotated[int, Path(ge=1, le=9223372036854775807)],
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[TripService, Depends(_get_trip_service)],
+) -> ApiResponse[GuideDetailItem]:
+    data = await service.generate_guide_from_trip(current_user.id, trip_id)
     return success_response(data=data, request_id=getattr(request.state, "request_id", None))

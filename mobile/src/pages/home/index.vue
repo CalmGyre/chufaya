@@ -5,12 +5,10 @@
       <view class="brand-left" @tap="goTab(ROUTES.PROFILE)">
         <view class="brand-avatar">
           <image
-            v-if="authStore.isLoggedIn && authStore.userInfo?.avatar_url"
-            :src="authStore.userInfo.avatar_url"
+            :src="authStore.isLoggedIn && authStore.userInfo?.avatar_url ? authStore.userInfo.avatar_url : '/static/logo.png'"
             mode="aspectFill"
             class="brand-avatar__img"
           />
-          <text v-else class="brand-avatar__text">🐥</text>
         </view>
         <view class="brand-info">
           <text class="brand-title">出发鸭</text>
@@ -21,8 +19,11 @@
       </view>
 
       <view class="header-right">
+        <view class="search-icon-pill" @tap="showSearchModal = true">
+          <text>🔍</text>
+        </view>
         <view v-if="authStore.isLoggedIn" class="quick-pill" @tap="go(ROUTES.IMPORT_PREVIEW)">
-          <text>📷 批量导图</text>
+          <text>📷 导图</text>
         </view>
         <view v-else class="login-pill" @tap="go(ROUTES.AUTH)">
           <text>登录</text>
@@ -190,7 +191,7 @@
                 {{ item.last_visited_date || '已点亮' }} · {{ Math.max(1, item.thought_logs?.length || 0) }} 条感想
               </text>
             </view>
-            <text class="thought-row__body">“{{ item.note }}”</text>
+            <text class="thought-row__body">“{{ item.note || item.thought_logs?.[0]?.content || '' }}”</text>
           </view>
         </view>
         <view v-else class="dark-empty" @tap="go(ROUTES.QUICK_RECORD)">
@@ -472,6 +473,9 @@
       </view>
     </view>
 
+    <!-- 全局极速搜索弹窗 -->
+    <GlobalSearchModal :visible="showSearchModal" @close="showSearchModal = false" />
+
     <!-- 应用内自动检测更新弹窗 -->
     <AppUpdateModal
       :visible="showUpdateModal"
@@ -507,6 +511,7 @@ import AppUpdateModal from '@/components/AppUpdateModal.vue'
 import ChinaTechMap, { type UnlitCityTarget } from '@/components/ChinaTechMap.vue'
 import CityMemoryDrawer from '@/components/CityMemoryDrawer.vue'
 import FootprintPosterModal from '@/components/FootprintPosterModal.vue'
+import GlobalSearchModal from '@/components/GlobalSearchModal.vue'
 import type { PageViewStatus } from '@/components/PageState.vue'
 import SmartPhoto from '@/components/SmartPhoto.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -527,6 +532,7 @@ import {
   PRESET_CHINA_CITIES,
   type PresetCityOption,
 } from '@/utils/constants'
+import { createRequestSequencer } from '@/utils/debounce'
 import { navigateTo, ROUTES, switchTab, type RoutePath } from '@/utils/router'
 import {
   getInstalledAppVersion,
@@ -537,6 +543,7 @@ import {
 let hasCheckedUpdateThisSession = false
 
 const authStore = useAuthStore()
+const dashSeq = createRequestSequencer()
 
 const pageStatus = ref<PageViewStatus>('loading')
 const errorMessage = ref('')
@@ -545,9 +552,11 @@ const authFailed = ref(false)
 const activeContentTab = ref<'photos' | 'thoughts' | 'guides'>('photos')
 const selectedYear = ref<number | null>(null)
 const showPosterModal = ref(false)
+const showSearchModal = ref(false)
 const showUpdateModal = ref(false)
 const latestRelease = ref<AppReleaseInfo | null>(null)
 const currentAppVersion = ref('1.0.3')
+const wishlistWorking = ref(false)
 
 const footprintStats = reactive({
   provinceCount: 0,
@@ -616,6 +625,7 @@ const wishlistGoodWeatherCity = computed(() =>
 )
 
 async function loadDashboard(): Promise<void> {
+  const token = dashSeq.next()
   pageStatus.value = 'loading'
   errorMessage.value = ''
   authFailed.value = false
@@ -636,8 +646,10 @@ async function loadDashboard(): Promise<void> {
     recentGuides.value = []
     try {
       const recRes = await fetchWeatherRecommendations({ limit: 6 }, { showErrorToast: false })
+      if (!dashSeq.isLatest(token)) return
       recommendedCities.value = recRes.recommended_cities
     } catch {
+      if (!dashSeq.isLatest(token)) return
       recommendedCities.value = []
     }
     pageStatus.value = 'ready'
@@ -653,6 +665,7 @@ async function loadDashboard(): Promise<void> {
     fetchGuides({ page: 1, page_size: 4 }, { showErrorToast: false }),
     fetchWeatherRecommendations({ limit: 6 }, { showErrorToast: false }),
   ])
+  if (!dashSeq.isLatest(token)) return
 
   let successCount = 0
   let firstError: unknown = null
@@ -751,11 +764,13 @@ async function handleAddWishlistFromMap(target: UnlitCityTarget): Promise<void> 
     navigateTo(ROUTES.AUTH)
     return
   }
+  if (wishlistWorking.value) return
   const city = target.isProvinceFallback ? '' : target.city
   if (!city) {
     uni.showToast({ title: '请先在探索页选择具体城市加入心愿单', icon: 'none' })
     return
   }
+  wishlistWorking.value = true
   try {
     const resolved = resolvePreciseCoord(target.province, city)
     await addWishlistCity({
@@ -769,6 +784,8 @@ async function handleAddWishlistFromMap(target: UnlitCityTarget): Promise<void> 
     await loadDashboard()
   } catch {
     // 统一错误提示
+  } finally {
+    wishlistWorking.value = false
   }
 }
 
@@ -783,12 +800,16 @@ function handleConvertWishlistToLit(marker: FootprintMarker): void {
 }
 
 async function handleRemoveWishlist(marker: FootprintMarker): Promise<void> {
+  if (wishlistWorking.value) return
+  wishlistWorking.value = true
   try {
     await removeWishlistCity(marker.footprint_id)
     uni.showToast({ title: '已移出心愿单', icon: 'none' })
     await loadDashboard()
   } catch {
     // 统一错误提示
+  } finally {
+    wishlistWorking.value = false
   }
 }
 
@@ -817,6 +838,10 @@ function openLightModal(): void {
     return
   }
   citySearchKeyword.value = ''
+  if (!lightForm.city) {
+    const cities = getCitiesInProvince(lightForm.province)
+    if (cities.length > 0) pickProvinceCity(cities[0])
+  }
   lightForm.visited_date = getTodayDateString()
   showLightModal.value = true
 }
@@ -972,7 +997,12 @@ async function submitLightCity(): Promise<void> {
 }
 
 function go(path: RoutePath): void {
-  navigateTo(path)
+  const needsAuth =
+    path === ROUTES.IMPORT_PREVIEW ||
+    path === ROUTES.PHOTO_WALL ||
+    path === ROUTES.QUICK_RECORD ||
+    path === ROUTES.GUIDES
+  navigateTo(path, { requireAuth: needsAuth })
 }
 
 function goTab(
@@ -1096,6 +1126,19 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.search-icon-pill {
+  width: 60rpx;
+  height: 58rpx;
+  border-radius: 999rpx;
+  background: $cfy-bg-card;
+  border: 1rpx solid $cfy-border;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
 }
 
 .quick-pill,
@@ -1104,6 +1147,7 @@ onPullDownRefresh(async () => {
   border-radius: 999rpx;
   font-size: 22rpx;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .quick-pill {

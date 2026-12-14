@@ -1,5 +1,6 @@
 """地理编码、EXIF GPS 逆地理编码与 POI 搜索服务（高德 Web Service + Redis 网格缓存 + 本地兜底）。"""
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -33,7 +34,11 @@ class GeoService:
     def __init__(self, redis_client: Redis | None = None) -> None:
         self.redis = redis_client
 
-    async def _regeo_single(self, point: RegeoPointInput) -> RegeoResultItem:
+    async def _regeo_single(
+        self,
+        point: RegeoPointInput,
+        client: httpx.AsyncClient | None = None,
+    ) -> RegeoResultItem:
         gcj_lng, gcj_lat = validate_china_coords(point.lng, point.lat, point.coord_type)
         # 约 100m 精度网格缓存键
         grid_key = f"geo:regeo:{gcj_lng:.3f}:{gcj_lat:.3f}"
@@ -60,7 +65,7 @@ class GeoService:
 
         # 优先调用高德逆地理编码 API
         if settings.AMAP_WEB_KEY:
-            amap_res = await self._fetch_amap_regeo(gcj_lng, gcj_lat)
+            amap_res = await self._fetch_amap_regeo(gcj_lng, gcj_lat, client=client)
             if amap_res is not None:
                 item = RegeoResultItem(
                     client_id=point.client_id,
@@ -98,55 +103,66 @@ class GeoService:
         except Exception as exc:  # noqa: BLE001
             logger.debug("Regeo cache write failed: %s", type(exc).__name__)
 
-    async def _fetch_amap_regeo(self, gcj_lng: float, gcj_lat: float) -> dict[str, Any] | None:
+    async def _fetch_amap_regeo(
+        self,
+        gcj_lng: float,
+        gcj_lat: float,
+        client: httpx.AsyncClient | None = None,
+    ) -> dict[str, Any] | None:
         url = f"{settings.AMAP_API_BASE_URL.rstrip('/')}/geocode/regeo"
         try:
-            async with httpx.AsyncClient(timeout=4.5, trust_env=False) as client:
-                resp = await client.get(
-                    url,
-                    params={
-                        "key": settings.AMAP_WEB_KEY,
-                        "location": f"{gcj_lng:.6f},{gcj_lat:.6f}",
-                        "extensions": "all",
-                        "radius": 500,
-                    },
-                )
-                resp.raise_for_status()
-                body = resp.json()
-                if body.get("status") != "1":
-                    return None
-                regeocode = body.get("regeocode") or {}
-                comp = regeocode.get("addressComponent") or {}
-                province = str(comp.get("province") or "").strip()
-                raw_city = comp.get("city")
-                city = (
-                    str(raw_city).strip()
-                    if isinstance(raw_city, str) and raw_city.strip()
-                    else province
-                )
-                district = str(comp.get("district") or "").strip() or None
-                adcode = str(comp.get("adcode") or "").strip() or None
-                pois = regeocode.get("pois") or []
-                poi_name = str(pois[0].get("name") or "").strip() if pois and isinstance(pois[0], dict) else ""
-                formatted = str(regeocode.get("formatted_address") or "").strip() or None
-                if not province or not city:
-                    return None
-                return {
-                    "province": province,
-                    "city": city,
-                    "district": district,
-                    "location_name": poi_name or district or city,
-                    "formatted_address": formatted,
-                    "adcode": adcode,
-                }
+            params = {
+                "key": settings.AMAP_WEB_KEY,
+                "location": f"{gcj_lng:.6f},{gcj_lat:.6f}",
+                "extensions": "all",
+                "radius": 500,
+            }
+            if client is not None:
+                resp = await client.get(url, params=params)
+            else:
+                async with httpx.AsyncClient(timeout=4.5, trust_env=False) as temp_client:
+                    resp = await temp_client.get(url, params=params)
+            resp.raise_for_status()
+            body = resp.json()
+            if body.get("status") != "1":
+                return None
+            regeocode = body.get("regeocode") or {}
+            comp = regeocode.get("addressComponent") or {}
+            province = str(comp.get("province") or "").strip()
+            raw_city = comp.get("city")
+            district = str(comp.get("district") or "").strip() or None
+            if isinstance(raw_city, str) and raw_city.strip():
+                city = raw_city.strip()
+            elif province in ("北京市", "上海市", "天津市", "重庆市"):
+                city = province
+            else:
+                city = district or province
+            adcode = str(comp.get("adcode") or "").strip() or None
+            pois = regeocode.get("pois") or []
+            poi_name = str(pois[0].get("name") or "").strip() if pois and isinstance(pois[0], dict) else ""
+            formatted = str(regeocode.get("formatted_address") or "").strip() or None
+            if not province or not city:
+                return None
+            return {
+                "province": province,
+                "city": city,
+                "district": district,
+                "location_name": poi_name or district or city,
+                "formatted_address": formatted,
+                "adcode": adcode,
+            }
         except Exception as exc:  # noqa: BLE001
             logger.warning("AMap regeo failed (%s)", type(exc).__name__)
             return None
 
     async def batch_regeo(self, payload: BatchRegeoRequest) -> BatchRegeoResponse:
-        items: list[RegeoResultItem] = []
-        for point in payload.points:
-            items.append(await self._regeo_single(point))
+        sem = asyncio.Semaphore(8)
+        async with httpx.AsyncClient(timeout=4.5, trust_env=False) as client:
+            async def _run(pt: RegeoPointInput) -> RegeoResultItem:
+                async with sem:
+                    return await self._regeo_single(pt, client=client)
+
+            items = list(await asyncio.gather(*(_run(p) for p in payload.points)))
         return BatchRegeoResponse(items=items)
 
     async def search_poi(
@@ -160,7 +176,7 @@ class GeoService:
         if settings.AMAP_WEB_KEY and kw:
             url = f"{settings.AMAP_API_BASE_URL.rstrip('/')}/place/text"
             try:
-                async with httpx.AsyncClient(timeout=4.5) as client:
+                async with httpx.AsyncClient(timeout=4.5, trust_env=False) as client:
                     params: dict[str, Any] = {
                         "key": settings.AMAP_WEB_KEY,
                         "keywords": kw,

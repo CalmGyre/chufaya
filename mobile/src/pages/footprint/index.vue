@@ -18,8 +18,8 @@
       <view class="shortcut-grid">
         <view class="shortcut-card" @tap="go(ROUTES.IMPORT_PREVIEW)">
           <text class="shortcut-icon">📷</text>
-          <text class="shortcut-name">EXIF 批量导图</text>
-          <text class="shortcut-desc">多图自动识地点</text>
+          <text class="shortcut-name">EXIF 导图</text>
+          <text class="shortcut-desc">多图自动识地</text>
         </view>
         <view class="shortcut-card" @tap="go(ROUTES.PHOTO_WALL)">
           <text class="shortcut-icon">🖼</text>
@@ -162,11 +162,20 @@
               <button class="cfy-btn-secondary mini-op-btn" @tap="openCityExplore(item.city)">
                 🌤 看天气
               </button>
-              <button class="cfy-btn-primary mini-op-btn" @tap="convertWishlistNow(item)">
-                ✦ 已抵达·点亮
+              <button
+                class="cfy-btn-primary mini-op-btn mini-op-btn--primary"
+                :loading="convertingWishId === item.footprint_id"
+                :disabled="convertingWishId !== null || removingWishId !== null"
+                @tap="convertWishlistNow(item)"
+              >
+                {{ convertingWishId === item.footprint_id ? '点亮中...' : '✦ 已抵达·点亮' }}
               </button>
-              <button class="cfy-btn-ghost mini-op-btn" @tap="removeWish(item.footprint_id)">
-                移出
+              <button
+                class="cfy-btn-ghost mini-op-btn"
+                :disabled="convertingWishId !== null || removingWishId !== null"
+                @tap="removeWish(item.footprint_id)"
+              >
+                {{ removingWishId === item.footprint_id ? '...' : '移出' }}
               </button>
             </view>
           </view>
@@ -239,6 +248,8 @@ const wishlist = ref<CityFootprintItem[]>([])
 const markers = ref<FootprintMarker[]>([])
 const selectedLitMarker = ref<FootprintMarker | null>(null)
 const showPackingModal = ref(false)
+const convertingWishId = ref<number | null>(null)
+const removingWishId = ref<number | null>(null)
 
 async function loadMemoryHub(): Promise<void> {
   if (!authStore.isLoggedIn) {
@@ -347,6 +358,8 @@ function confirmDeleteFootprint(footprintId: number, city: string): void {
 }
 
 async function convertWishlistNow(item: CityFootprintItem): Promise<void> {
+  if (convertingWishId.value !== null || removingWishId.value !== null) return
+  convertingWishId.value = item.footprint_id
   try {
     await lightCityFootprint({
       province: item.province,
@@ -360,16 +373,22 @@ async function convertWishlistNow(item: CityFootprintItem): Promise<void> {
     await loadMemoryHub()
   } catch {
     // 统一错误提示
+  } finally {
+    convertingWishId.value = null
   }
 }
 
 async function removeWish(footprintId: number): Promise<void> {
+  if (convertingWishId.value !== null || removingWishId.value !== null) return
+  removingWishId.value = footprintId
   try {
     await removeWishlistCity(footprintId)
     uni.showToast({ title: '已移出心愿单', icon: 'none' })
     await loadMemoryHub()
   } catch {
     // 统一错误提示
+  } finally {
+    removingWishId.value = null
   }
 }
 
@@ -464,15 +483,19 @@ onPullDownRefresh(async () => {
 }
 
 .pack-hero-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0 20rpx;
   height: 58rpx;
-  line-height: 58rpx;
+  line-height: 1;
   border-radius: 999rpx;
   background: rgba(56, 189, 248, 0.16);
   border: 1rpx solid rgba(103, 232, 249, 0.4);
   color: #E0F2FE;
   font-size: 22rpx;
   font-weight: 700;
+  white-space: nowrap;
   margin: 0;
 
   &::after {
@@ -481,17 +504,25 @@ onPullDownRefresh(async () => {
 }
 
 .create-trip-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0 22rpx;
   height: 66rpx;
-  line-height: 66rpx;
+  line-height: 1;
   border-radius: 999rpx;
   background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
   color: #FFFFFF;
   font-size: 23rpx;
   font-weight: 700;
+  white-space: nowrap;
   border: none;
   margin: 0;
   flex-shrink: 0;
+
+  &::after {
+    border: none;
+  }
 }
 
 .shortcut-grid {
@@ -501,30 +532,41 @@ onPullDownRefresh(async () => {
 }
 
 .shortcut-card {
-  padding: 16rpx 8rpx;
+  padding: 16rpx 6rpx;
   border-radius: 20rpx;
   background: rgba(4, 10, 21, 0.72);
   border: 1rpx solid rgba(56, 189, 248, 0.16);
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  gap: 4rpx;
+  gap: 6rpx;
+  min-width: 0;
 }
 
 .shortcut-icon {
   font-size: 34rpx;
+  line-height: 1.1;
 }
 
 .shortcut-name {
-  font-size: 22rpx;
+  font-size: 21rpx;
   font-weight: 700;
   color: #F8FAFC;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .shortcut-desc {
   font-size: 18rpx;
   color: #67E8F9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .hub-tabs {
@@ -543,9 +585,10 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 23rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: $cfy-text-secondary;
+  white-space: nowrap;
 
   &.active {
     background: linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(37, 99, 235, 0.24) 100%);
@@ -674,16 +717,29 @@ onPullDownRefresh(async () => {
 }
 
 .wish-ops {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1.45fr 0.72fr;
+  align-items: center;
   gap: 12rpx;
 }
 
 .mini-op-btn {
-  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 70rpx;
-  line-height: 70rpx;
-  font-size: 23rpx;
+  min-height: 70rpx;
+  line-height: 1.1;
+  padding: 0 14rpx;
+  font-size: 22rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin: 0;
+}
+
+.mini-op-btn--primary {
+  font-size: 22rpx;
+  letter-spacing: 0.4rpx;
 }
 
 .empty-inline-card {

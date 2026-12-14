@@ -9,9 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException, ErrorCode
+from app.models.city_photo_wall import CityPhotoWall
 from app.models.memory_node import MemoryNode
+from app.models.travel_guide import TravelGuide
 from app.models.trip import Trip
 from app.schemas.common import format_cn_datetime
+from app.schemas.guide import GuideDetailItem
 from app.schemas.trip import (
     CreateTripNodeRequest,
     CreateTripRequest,
@@ -24,6 +27,7 @@ from app.schemas.trip import (
     UpdateTripRequest,
 )
 from app.services.footprint_service import FootprintService, validate_china_coords
+from app.services.guide_service import GuideService
 from app.utils.city_catalog import find_city_in_catalog
 
 
@@ -114,7 +118,11 @@ class TripService:
         for n in nodes:
             by_date[n.record_date.isoformat()].append(n)
 
-        base_date = trip.start_date or (nodes[0].record_date if nodes else None)
+        first_node_date = nodes[0].record_date if nodes else None
+        if trip.start_date and first_node_date:
+            base_date = min(trip.start_date, first_node_date)
+        else:
+            base_date = trip.start_date or first_node_date
         day_groups: list[TripDayGroup] = []
         for idx, (date_str, day_nodes) in enumerate(sorted(by_date.items()), start=1):
             day_num = (
@@ -220,11 +228,18 @@ class TripService:
 
         gcj_lng: float | None = None
         gcj_lat: float | None = None
-        if payload.lng is not None and payload.lat is not None:
+        if payload.lng is not None or payload.lat is not None:
+            if payload.lng is None or payload.lat is None:
+                raise AppException(
+                    code=ErrorCode.INVALID_COORDINATES,
+                    message="经度与纬度必须成对提供",
+                    http_status=400,
+                )
             gcj_lng, gcj_lat = validate_china_coords(payload.lng, payload.lat)
         elif catalog is not None:
             gcj_lng, gcj_lat = catalog.lng, catalog.lat
 
+        cleaned_content = payload.content.strip() if payload.content else None
         happened = datetime(
             payload.record_date.year,
             payload.record_date.month,
@@ -238,7 +253,7 @@ class TripService:
             trip_id=trip.id,
             happened_at=happened,
             record_date=payload.record_date,
-            content=payload.content.strip() if payload.content else None,
+            content=cleaned_content or None,
             mood=payload.mood,
             tags_json=payload.tags,
             location_name=payload.location_name,
@@ -272,7 +287,7 @@ class TripService:
                 coord_type="gcj02",
                 visited_date=payload.record_date,
                 light_source="trip",
-                note=payload.content[:300] if payload.content else None,
+                note=cleaned_content[:300] if cleaned_content else None,
                 increment_visit_if_exists=False,
             )
 
@@ -333,3 +348,118 @@ class TripService:
         trip.node_count = remaining_count
         await self.db.commit()
         return DeleteTripNodeResponse(deleted_node_id=node.id)
+
+    async def generate_guide_from_trip(
+        self,
+        user_id: int,
+        trip_id: int,
+    ) -> GuideDetailItem:
+        """一键将旅程 Day 1 → Day N 时间轴与沿途照片墙自动整理为可编辑/分享的旅游攻略。"""
+        detail = await self.get_trip_detail(user_id, trip_id)
+        primary_city = detail.cities[0] if detail.cities else (
+            detail.days[0].cities[0] if detail.days and detail.days[0].cities else "国内漫游"
+        )
+        catalog = find_city_in_catalog(primary_city)
+        resolved_city = catalog.city if catalog else primary_city
+        resolved_province = catalog.province if catalog else (
+            detail.days[0].nodes[0].province
+            if detail.days and detail.days[0].nodes
+            else None
+        )
+
+        # 计算天数
+        days_count: int | None = None
+        if detail.days:
+            days_count = max(len(detail.days), detail.days[-1].day_index)
+        elif detail.start_date and detail.end_date:
+            from datetime import date as _date
+
+            diff = (_date.fromisoformat(detail.end_date) - _date.fromisoformat(detail.start_date)).days + 1
+            if 1 <= diff <= 60:
+                days_count = diff
+
+        # 自动匹配途经城市的实拍照片墙插图（最多 6 张）
+        city_candidates = list(dict.fromkeys([resolved_city, *detail.cities]))
+        photo_stmt = (
+            select(CityPhotoWall)
+            .where(
+                CityPhotoWall.user_id == user_id,
+                CityPhotoWall.city.in_(city_candidates),
+                CityPhotoWall.deleted_at.is_(None),
+            )
+            .order_by(CityPhotoWall.is_city_cover.desc(), CityPhotoWall.taken_at.desc(), CityPhotoWall.id.desc())
+            .limit(6)
+        )
+        matched_photos = list((await self.db.execute(photo_stmt)).scalars().all())
+        photo_ids = [p.id for p in matched_photos]
+        cover_key = matched_photos[0].thumb_key if matched_photos else None
+
+        # 组装结构化 Markdown 正文与亮点
+        md_lines: list[str] = [
+            f"# {detail.title}",
+            "",
+            "## 行程概览",
+            f"- **出发时间**：{detail.start_date or '待定'}{f' ~ {detail.end_date}' if detail.end_date else ''}",
+        ]
+        if detail.cities:
+            md_lines.append(f"- **途经城市**：{' → '.join(detail.cities)}")
+        if days_count:
+            md_lines.append(f"- **行程天数**：{days_count} 天")
+        if detail.description:
+            md_lines.extend(["", detail.description])
+
+        highlights: list[str] = []
+        tags: list[str] = ["行程复盘"]
+        if len(detail.cities) >= 2:
+            tags.append("跨城路线")
+        for day in detail.days:
+            city_text = f" · {' → '.join(day.cities)}" if day.cities else ""
+            md_lines.extend(["", f"## Day {day.day_index}（{day.date}）{city_text}"])
+            for node in day.nodes:
+                loc = node.location_name or node.city or "打卡点"
+                line = f"- **{loc}**"
+                if node.city:
+                    line += f"（{node.city}）"
+                if node.content:
+                    line += f"：{node.content}"
+                md_lines.append(line)
+                if len(highlights) < 5:
+                    snippet = f"Day {day.day_index} 打卡「{loc}」"
+                    if snippet not in highlights:
+                        highlights.append(snippet)
+                for t in node.tags:
+                    if t not in tags and len(tags) < 6:
+                        tags.append(t)
+
+        if not detail.days:
+            md_lines.extend(["", "## 行程笔记", "- 这趟旅程刚刚开启，欢迎继续补充沿途打卡地与美食体验！"])
+
+        summary_parts = [f"串联 {len(detail.cities)} 座城市"] if detail.cities else []
+        if days_count:
+            summary_parts.append(f"{days_count} 天行程")
+        if detail.node_count:
+            summary_parts.append(f"{detail.node_count} 个实踩打卡点")
+        summary = (detail.description or ("，".join(summary_parts) + "，由「出发鸭」旅程时间轴一键生成。"))[:300]
+
+        guide = TravelGuide(
+            user_id=user_id,
+            province=resolved_province,
+            city=resolved_city,
+            title=f"{detail.title}｜实踩攻略"[:100],
+            summary=summary,
+            content="\n".join(md_lines)[:18_000],
+            days=days_count,
+            budget=None,
+            companion_type=detail.companion_type,
+            tags_json=tags[:6],
+            highlights_json=highlights[:5],
+            cover_key=cover_key,
+            photo_ids_json=photo_ids or None,
+            source_type="manual",
+            status="draft",
+        )
+        self.db.add(guide)
+        await self.db.commit()
+        await self.db.refresh(guide)
+        guide_service = GuideService(db=self.db)
+        return await guide_service.get_guide_detail(user_id, guide.id)

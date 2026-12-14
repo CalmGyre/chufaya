@@ -114,7 +114,7 @@
 import { reactive, ref } from 'vue'
 import { createTrip, type TripCompanionType, type TripStatus } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { normalizeCityShortKey } from '@/utils/chinaLocations'
+import { normalizeCityShortKey, searchChinaCities } from '@/utils/chinaLocations'
 import { COMPANION_OPTIONS, getTodayDateString, PRESET_CHINA_CITIES } from '@/utils/constants'
 import { navigateTo, ROUTES } from '@/utils/router'
 
@@ -146,6 +146,7 @@ function toggleCity(city: string): void {
 }
 
 async function submitTrip(): Promise<void> {
+  if (submitting.value) return
   if (!authStore.isLoggedIn) {
     navigateTo(ROUTES.AUTH)
     return
@@ -163,6 +164,7 @@ async function submitTrip(): Promise<void> {
     .split(/[,，\s]+/)
     .map((s) => s.trim())
     .filter(Boolean)
+    .map((raw) => searchChinaCities(raw, 1)[0]?.name || raw)
   const cities = Array.from(new Set([...selectedCities.value, ...extras]))
 
   submitting.value = true

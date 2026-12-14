@@ -489,12 +489,12 @@ async function quickWishlist(
   city: string,
   lng?: number,
   lat?: number,
-): Promise<void> {
+): Promise<boolean> {
   if (!authStore.isLoggedIn) {
     navigateTo(ROUTES.AUTH)
-    return
+    return false
   }
-  if (wishingCity.value) return
+  if (wishingCity.value) return false
   wishingCity.value = city
   try {
     await addWishlistCity({
@@ -506,8 +506,10 @@ async function quickWishlist(
     })
     uni.showToast({ title: `⭐ 已加入心愿单：${normalizeCityShortKey(city)}`, icon: 'success' })
     await loadExploreData()
+    return true
   } catch {
     // 统一错误提示
+    return false
   } finally {
     wishingCity.value = null
   }
@@ -628,13 +630,13 @@ function closeBlindBox(): void {
 
 async function addBlindBoxWishlist(): Promise<void> {
   if (!blindBoxPick.value) return
-  await quickWishlist(
+  const ok = await quickWishlist(
     blindBoxPick.value.province,
     blindBoxPick.value.city,
     blindBoxPick.value.lng,
     blindBoxPick.value.lat,
   )
-  if (blindBoxPick.value) {
+  if (ok && blindBoxPick.value) {
     blindBoxPick.value.isWishlist = true
   }
 }
@@ -751,7 +753,8 @@ onPullDownRefresh(async () => {
 
 .search-btn {
   height: 78rpx;
-  padding: 0 28rpx;
+  min-height: 78rpx;
+  padding: 0 26rpx;
   margin: 0;
 }
 
@@ -1020,6 +1023,7 @@ onPullDownRefresh(async () => {
 .food-label {
   color: $cfy-primary;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .food-text {

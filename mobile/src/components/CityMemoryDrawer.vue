@@ -382,23 +382,32 @@ async function submitNewThought(): Promise<void> {
   }
 }
 
-async function removeThought(thoughtId: string): Promise<void> {
+function removeThought(thoughtId: string): void {
   if (!props.litMarker || savingNote.value) return
-  savingNote.value = true
-  try {
-    const updated = await deleteCityThought(props.litMarker.footprint_id, thoughtId)
-    thoughtLogs.value = updated.thought_logs
-    uni.showToast({ title: '已删除该条感想', icon: 'none' })
-    emit('note-updated', {
-      footprintId: props.litMarker.footprint_id,
-      note: updated.note,
-      thoughtLogs: updated.thought_logs,
-    })
-  } catch {
-    // 统一错误提示
-  } finally {
-    savingNote.value = false
-  }
+  const fpId = props.litMarker.footprint_id
+  uni.showModal({
+    title: '删除感想',
+    content: '确定要删除这条旅途感想记录吗？',
+    confirmColor: '#DC2626',
+    success: async (res) => {
+      if (!res.confirm || savingNote.value) return
+      savingNote.value = true
+      try {
+        const updated = await deleteCityThought(fpId, thoughtId)
+        thoughtLogs.value = updated.thought_logs
+        uni.showToast({ title: '已删除该条感想', icon: 'none' })
+        emit('note-updated', {
+          footprintId: fpId,
+          note: updated.note,
+          thoughtLogs: updated.thought_logs,
+        })
+      } catch {
+        // 统一错误提示
+      } finally {
+        savingNote.value = false
+      }
+    },
+  })
 }
 
 function openPhotoDetail(photoId: number): void {
